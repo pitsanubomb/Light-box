@@ -6,21 +6,21 @@ Light Box is a lightweight Windows browser for web games. It uses Tauri v2 and t
 
 Download the Windows installer from this repository:
 
-`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.5_x64-setup.exe`
+`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.6_x64-setup.exe`
 
 The file is about 1 MB. WebView2 is already present on most Windows systems. If it is missing, the installer downloads it.
 
-Verify the file with the checksum in `releases/Light-Box_0.1.5_x64-setup.exe.sha256`:
+Verify the file with the checksum in `releases/Light-Box_0.1.6_x64-setup.exe.sha256`:
 
 ```powershell
-certutil -hashfile Light-Box_0.1.5_x64-setup.exe SHA256
+certutil -hashfile Light-Box_0.1.6_x64-setup.exe SHA256
 ```
 
 Compare the output with the hash in the `.sha256` file.
 
 ## How to install
 
-1. Download `Light-Box_0.1.5_x64-setup.exe`.
+1. Download `Light-Box_0.1.6_x64-setup.exe`.
 2. Double-click the file.
 3. Follow the installer prompts.
 4. Open Light Box from the Start menu.
@@ -109,6 +109,18 @@ The control panel has Start bot, Stop bot, Rescan maps, Show game window, and Hi
 The Map finder reads public client data (`NC.MAPS`, `NC.AREAS`, `NC.MAP_NOTES`) from the hidden page. It shows map name, level band, area, section, and note. Search by map name, area, or monster. No account ID or credentials are used.
 
 If hidden windows throttle the game, stop the bot and use a visible low-graphics preset instead.
+
+## Smart bot
+
+The Smart bot panel uses the game's own APIs. It does not click game buttons.
+
+- **Start smart chain** calls `NC.QuestAuto.start(game)`. The game recommends maps, levels up, gathers, and follows quests.
+- **Recommend map** scores reachable maps by route length and monster level. It shows the best ten maps.
+- **Level up** farms the best recommended map.
+- **Find item** searches public `NC.MATERIALS` and `NC.MAT_DROPS` data. It shows the monster, map, level, and hints. Click a result to hunt.
+- **Sell & restock** walks to Uncle Coco, sells sellable materials and gear, then buys red and blue potions.
+
+These are internal game APIs. A game patch can break them. AUTO, hunting, and selling may break game rules. Use at your own risk.
 
 ## Performance notes
 

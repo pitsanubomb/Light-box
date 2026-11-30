@@ -90,6 +90,152 @@ const BOT_SCRIPT: &str = r#"(function () {
   setTimeout(function () { clearInterval(boot); }, 180000);
 })();"#;
 
+const SMART_SCRIPT: &str = r#"(function () {
+  function emit(name, payload) {
+    if (window.__TAURI__ && window.__TAURI__.event) window.__TAURI__.event.emit(name, payload);
+  }
+  function status(text) { emit('ncs-status', String(text)); }
+  function game() { return window.NC && window.NC.game; }
+  function mapName(id) { return (window.NC && NC.MAPS[id] && NC.MAPS[id].name) || id; }
+  function route(a, b) {
+    if (!window.NC || !NC.MapRoute || !NC.MapRoute.pathTo || a === b) return a === b ? 0 : 99;
+    var path = NC.MapRoute.pathTo(a, b);
+    return path && path.length > 1 ? path.length - 1 : 99;
+  }
+  function info(id) {
+    try { return window.NC && NC.mapInfo ? NC.mapInfo(id) : null; } catch (e) { return null; }
+  }
+  function bestMaps() {
+    var g = game(), p = g && g.player, out = [];
+    if (!p) return out;
+    Object.keys((window.NC && NC.MAPS) || {}).forEach(function (id) {
+      var M = NC.MAPS[id] || {};
+      if (id === 'camp' || M.camp || M.dungeon || M.parent) return;
+      var I = info(id);
+      if (!I || !I.lv || !I.mons || !I.mons.size) return;
+      var lo = I.lv[0], hi = I.lv[1] || lo, r = route(g.mapId, id);
+      if (r >= 99 || lo > p.lv + 3) return;
+      var score = r * 2 + Math.max(0, lo - p.lv) * 2 + Math.max(0, p.lv - hi) * 0.6;
+      out.push({ id: id, name: mapName(id), level: 'Lv ' + lo + '–' + hi, route: r, score: score });
+    });
+    out.sort(function (a, b) { return a.score - b.score; });
+    return out;
+  }
+  function farmMap(id) {
+    var g = game();
+    if (!g) { status('Join the game first'); return; }
+    if (NC.QuestAuto && NC.QuestAuto.on) NC.QuestAuto.stop('');
+    if (NC.Journey && NC.Journey.farm) NC.Journey.farm(g, null, id, true);
+    else if (NC.Auto) { if (!NC.Auto.on) NC.Auto.toggle(g); }
+    status('Farming ' + mapName(id));
+  }
+  function findSpecies(sp, p) {
+    var g = game(), best = null, bs = Infinity;
+    if (!g || !p) return null;
+    Object.keys(NC.MAPS || {}).forEach(function (id) {
+      var M = NC.MAPS[id] || {};
+      if (id === 'camp' || M.camp) return;
+      var I = info(id), m = I && I.mons && I.mons.get(sp);
+      if (!m) return;
+      var lo = (m.lv && m.lv[0]) || 1, r = route(g.mapId, id);
+      if (r >= 99) return;
+      var s = r * 2 + Math.max(0, lo - p.lv - 2) * 1.5 - (m.w || 0);
+      if (s < bs) { bs = s; best = id; }
+    });
+    return best;
+  }
+  function sellNow(g) {
+    var p = g.player, got = 0, count = 0;
+    Object.keys(NC.MATERIALS || {}).forEach(function (id) {
+      var M = NC.MATERIALS[id];
+      if (!M || M.keep || M.noNpc || M.byHand) return;
+      if (NC.BL && NC.BL.isRune && NC.BL.isRune(id)) return;
+      if (NC.invLocked && NC.invLocked(id)) return;
+      var have = NC.matCount(p, id) || 0;
+      var free = NC.Bound && (NC.Bound.npcFree || NC.Bound.free);
+      var k = free ? free(p, 'mat:' + id) : have;
+      k = Math.min(have, k || 0);
+      if (k <= 0) return;
+      var value = NC.Econ && NC.Econ.sell ? NC.Econ.sell(g, id, k) : k * (M.price || 0);
+      got += value || 0;
+      count += k;
+      if (k < have) p.mats[id] = have - k;
+      else { delete p.mats[id]; if (NC.Bound && NC.Bound.lower) NC.Bound.lower(p, 'mat:' + id, have); }
+    });
+    if (NC.GEAR && NC.GEAR.saleList && NC.GEAR.sellMany) {
+      var pieces = NC.GEAR.saleList(p).map(function (c) { return c.u; });
+      if (pieces.length) NC.GEAR.sellMany(g, pieces);
+    }
+    p.coins = (p.coins || 0) + got;
+    if (NC.saveGame) NC.saveGame(g);
+    var pots = (NC.Shop && NC.Shop.POTIONS) || [];
+    ['red', 'blue'].forEach(function (color) {
+      var q = null;
+      for (var i = 0; i < pots.length; i++) if (pots[i].id === color || pots[i].color === color) { q = pots[i]; break; }
+      if (q && NC.Shop.buy) NC.Shop.buy(g, q.id, color === 'red' ? 10 : 5);
+    });
+    status('Sold ' + count + ' materials for ' + got + ' coins; potions restocked');
+  }
+  window.NCSmart = {
+    startQuest: function () {
+      var g = game();
+      if (!g || !g.player) { status('Join the game first'); return; }
+      if (NC.QuestAuto && NC.QuestAuto.start) NC.QuestAuto.start(g);
+      else status('QuestAuto API unavailable');
+      status('Smart quest chain started');
+    },
+    stopQuest: function () {
+      if (NC.QuestAuto && NC.QuestAuto.stop) NC.QuestAuto.stop('Light Box stop');
+      status('Smart quest chain stopped');
+    },
+    recommend: function () { emit('ncs-recommend', JSON.stringify(bestMaps())); },
+    levelUp: function () {
+      var list = bestMaps();
+      if (!list.length) { status('No safe map found'); return; }
+      farmMap(list[0].id);
+    },
+    find: function (arg) {
+      var g = game(), p = g && g.player, query = String(arg || '').trim().toLowerCase();
+      if (!p) { status('Join the game first'); return; }
+      var id = null;
+      Object.keys(NC.MATERIALS || {}).forEach(function (key) {
+        if (id) return;
+        var M = NC.MATERIALS[key] || {};
+        if (key.toLowerCase() === query || String(M.name || '').toLowerCase() === query ||
+            String(M.name || '').toLowerCase().indexOf(query) >= 0 && query.length >= 3) id = key;
+      });
+      if (!id) { status('Item not found: ' + arg); return; }
+      var sources = [];
+      Object.keys(NC.MAT_DROPS || {}).forEach(function (sp) {
+        var rows = NC.MAT_DROPS[sp] || [];
+        if (!rows.some(function (r) { return r[0] === id; })) return;
+        var map = findSpecies(sp, p);
+        if (!map) return;
+        var I = info(map), m = I && I.mons && I.mons.get(sp);
+        sources.push({ monster: (NC.MONSTERS[sp] || {}).name || sp, map: map, mapName: mapName(map),
+          level: m && m.lv ? ('Lv ' + m.lv[0] + '–' + m.lv[1]) : '', species: sp });
+      });
+      var where = NC.MapDrops && NC.MapDrops.whereLines ? NC.MapDrops.whereLines(id, 3) : [];
+      emit('ncs-find', JSON.stringify({ id: id, name: (NC.MATERIALS[id] || {}).name || id, sources: sources, where: where }));
+    },
+    sell: function () {
+      var g = game(), npc = NC.Shop && NC.Shop.npc;
+      if (!g || !g.player || !npc) { status('Join the game first'); return; }
+      if (NC.Shop.canTrade && NC.Shop.canTrade(g)) { sellNow(g); return; }
+      NC.Travel.go(g, { map: 'camp', x: npc.x, y: npc.y + 90, r: 140, name: 'Uncle Coco',
+        done: function (gg) { sellNow(gg); } });
+      status('Walking to Uncle Coco to sell and restock');
+    },
+    hunt: function (arg) {
+      try {
+        var data = JSON.parse(arg);
+        if (data && data.map) farmMap(data.map);
+        else status('No map in hunt target');
+      } catch (e) { status('Bad hunt target'); }
+    }
+  };
+})();"#;
+
 static HOME_URL: OnceLock<String> = OnceLock::new();
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -365,13 +511,15 @@ async fn start_bot(app: AppHandle, url: String) -> Result<(), String> {
         .join("bot-webview");
     fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
 
+    let init_script = format!("{BOT_SCRIPT}\n{SMART_SCRIPT}");
+
     WebviewWindowBuilder::new(&app, "bot", WebviewUrl::External(parsed))
         .title("Night Camp Bot")
         .visible(false)
         .focused(false)
         .skip_taskbar(true)
         .data_directory(data_dir)
-        .initialization_script(BOT_SCRIPT)
+        .initialization_script(&init_script)
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -414,6 +562,28 @@ fn hide_bot(app: AppHandle) -> Result<(), String> {
         .get_webview_window("bot")
         .ok_or_else(|| "Bot is not running".to_string())?;
     window.hide().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn smart_call(app: AppHandle, action: String, arg: String) -> Result<(), String> {
+    let allowed = [
+        "startQuest",
+        "stopQuest",
+        "recommend",
+        "levelUp",
+        "find",
+        "sell",
+        "hunt",
+    ];
+    if !allowed.contains(&action.as_str()) {
+        return Err("Unknown smart action".to_string());
+    }
+    let window = app
+        .get_webview_window("bot")
+        .ok_or_else(|| "Bot is not running".to_string())?;
+    window
+        .eval(&format!("window.NCSmart.{action}({arg:?})"))
+        .map_err(|e| e.to_string())
 }
 
 fn shortcuts_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -516,7 +686,8 @@ fn main() {
             bot_status,
             rescan_maps,
             show_bot,
-            hide_bot
+            hide_bot,
+            smart_call
         ])
         .run(tauri::generate_context!())
         .expect("error while running Light Box");

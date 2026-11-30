@@ -362,6 +362,41 @@ document.getElementById('hideBot').addEventListener('click', async () => {
 
 mapSearch.addEventListener('input', renderMaps);
 
+const smartOutput = document.getElementById('smartOutput');
+const smartTargets = document.getElementById('smartTargets');
+const smartItem = document.getElementById('smartItem');
+
+async function smartAction(action, arg = '') {
+  try {
+    await invoke('smart_call', { action, arg });
+  } catch (error) {
+    smartOutput.textContent = String(error);
+  }
+}
+
+function renderSmartTargets(items, kind) {
+  smartTargets.replaceChildren();
+  for (const item of items) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = kind === 'map'
+      ? `${item.name} · ${item.level}`
+      : `${item.monster} → ${item.mapName || item.map}`;
+    button.addEventListener('click', () => {
+      const target = kind === 'map' ? { map: item.id } : { map: item.map };
+      smartAction('hunt', JSON.stringify(target));
+    });
+    smartTargets.append(button);
+  }
+}
+
+document.getElementById('smartStart').addEventListener('click', () => smartAction('startQuest'));
+document.getElementById('smartStop').addEventListener('click', () => smartAction('stopQuest'));
+document.getElementById('smartRecommend').addEventListener('click', () => smartAction('recommend'));
+document.getElementById('smartLevel').addEventListener('click', () => smartAction('levelUp'));
+document.getElementById('smartSell').addEventListener('click', () => smartAction('sell'));
+document.getElementById('smartFind').addEventListener('click', () => smartAction('find', smartItem.value.trim()));
+
 autoFullscreen.addEventListener('change', () => {
   localStorage.setItem('autoFullscreen', String(autoFullscreen.checked));
 });
@@ -397,6 +432,33 @@ if (!core) {
       updateBotView();
     } catch {
       detailError.textContent = 'Telemetry could not be read.';
+    }
+  });
+  window.__TAURI__.event.listen('ncs-status', (event) => {
+    smartOutput.textContent = event.payload;
+  });
+  window.__TAURI__.event.listen('ncs-recommend', (event) => {
+    try {
+      const maps = JSON.parse(event.payload);
+      smartOutput.textContent = maps.length
+        ? maps.map((m) => `${m.name} · ${m.level} · route ${m.route} · score ${m.score.toFixed(1)}`).join('\n')
+        : 'No safe map found. Join the game and try again.';
+      renderSmartTargets(maps, 'map');
+    } catch {
+      smartOutput.textContent = 'Map recommendation could not be read.';
+    }
+  });
+  window.__TAURI__.event.listen('ncs-find', (event) => {
+    try {
+      const data = JSON.parse(event.payload);
+      const lines = [`${data.name} (${data.id})`];
+      for (const s of data.sources) lines.push(`${s.monster} · ${s.mapName || s.map} · ${s.level}`);
+      if (data.where && data.where.length) lines.push('', ...data.where);
+      if (!data.sources.length) lines.push('No drop source found in public game data.');
+      smartOutput.textContent = lines.join('\n');
+      renderSmartTargets(data.sources, 'item');
+    } catch {
+      smartOutput.textContent = 'Item result could not be read.';
     }
   });
   refreshBotStatus();
