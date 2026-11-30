@@ -6,21 +6,21 @@ Light Box is a dedicated Windows client for Night Camp. It uses Tauri v2 and the
 
 Download the Windows installer from this repository:
 
-`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.8_x64-setup.exe`
+`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.9_x64-setup.exe`
 
 The file is about 1 MB. WebView2 is already present on most Windows systems. If it is missing, the installer downloads it.
 
-Verify the file with the checksum in `releases/Light-Box_0.1.8_x64-setup.exe.sha256`:
+Verify the file with the checksum in `releases/Light-Box_0.1.9_x64-setup.exe.sha256`:
 
 ```powershell
-certutil -hashfile Light-Box_0.1.8_x64-setup.exe SHA256
+certutil -hashfile Light-Box_0.1.9_x64-setup.exe SHA256
 ```
 
 Compare the output with the hash in the `.sha256` file.
 
 ## How to install
 
-1. Download `Light-Box_0.1.8_x64-setup.exe`.
+1. Download `Light-Box_0.1.9_x64-setup.exe`.
 2. Double-click the file.
 3. Follow the installer prompts.
 4. Open Light Box from the Start menu.

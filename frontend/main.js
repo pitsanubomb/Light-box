@@ -1,6 +1,7 @@
 const core = window.__TAURI__ && window.__TAURI__.core;
 const events = window.__TAURI__ && window.__TAURI__.event;
 const invoke = (command, args = {}) => core.invoke(command, args);
+const log = (line) => invoke('write_log', { line }).catch(() => {});
 
 const el = (id) => document.getElementById(id);
 const statusText = el('status');
@@ -102,6 +103,7 @@ async function smartAction(action, arg = '') {
 }
 
 async function startBot(forceVisible) {
+  log(`startBot forceVisible=${forceVisible}`);
   try {
     if (forceVisible) {
       await invoke('clear_setup');
@@ -219,6 +221,21 @@ el('refreshInfo').addEventListener('click', async () => {
   await smartAction('recommend');
   await invoke('rescan_maps').catch(() => {});
 });
+el('resetBot').addEventListener('click', async () => {
+  log('resetBot clicked');
+  try {
+    await invoke('reset_bot');
+    botRunning = false;
+    botStartedAt = null;
+    lastTelemetryAt = null;
+    autoStarted = false;
+    staleShown = false;
+    setStatus('Bot reset. Press Start / Play to run setup again.');
+    refreshBotStatus();
+  } catch (error) {
+    setStatus(String(error));
+  }
+});
 
 el('smartStart').addEventListener('click', () => smartAction('startQuest'));
 el('smartStop').addEventListener('click', () => smartAction('stopQuest'));
@@ -250,6 +267,7 @@ if (!core || !events) {
     try {
       const data = JSON.parse(event.payload);
       step = data.step || step;
+      log(`setup ${step}`);
       if (step === 'server') setStatus('Choose a server in the game window.');
       if (step === 'character') setStatus('Choose a character in the game window.');
       if (step === 'playing') afterGameEntry(data);

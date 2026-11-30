@@ -1,6 +1,6 @@
 [package]
 name = "light-box"
-version = "0.1.8"
+version = "0.1.9"
 description = "Lightweight web game browser"
 authors = ["Light Box"]
 edition = "2021"

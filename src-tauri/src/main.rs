@@ -78,24 +78,37 @@ const BOT_SCRIPT: &str = r#"(function () {
       }));
     } catch (e) {}
   }
-  var setupTried = false;
-  var charTried = false;
+  var setupKey = '';
+  var setupStart = Date.now();
+  function stateEmit(step, server, character, level) {
+    var key = step + '|' + server + '|' + character;
+    if (key === setupKey) return;
+    setupKey = key;
+    emit('setup-state', JSON.stringify({ step: step, server: server, character: character, level: level || 0 }));
+  }
+  function canTry(key, intervalMs, max) {
+    try {
+      var raw = sessionStorage.getItem(key);
+      var s = raw ? JSON.parse(raw) : { at: 0, n: 0 };
+      var now = Date.now();
+      if (s.n >= max || now - s.at < intervalMs) return false;
+      sessionStorage.setItem(key, JSON.stringify({ at: now, n: s.n + 1 }));
+      return true;
+    } catch (e) { return false; }
+  }
   function setupTick() {
     if (!window.__TAURI__ || !window.__TAURI__.event) return;
     var g = window.NC && window.NC.game, p = g && g.player;
     if (p) {
-      emit('setup-state', JSON.stringify({ step: 'playing',
-        server: (window.NC && NC.Online && NC.Online.origin) || '',
-        character: p.name || String(p.id || ''), level: p.lv || 0 }));
+      stateEmit('playing', (window.NC && NC.Online && NC.Online.origin) || '', p.name || String(p.id || ''), p.lv);
       return;
     }
     var ss = document.querySelector('.ss-root:not([hidden])');
     var cs = document.querySelector('.cs-root:not([hidden])');
     var saved = window.__LB_SETUP__;
     if (ss) {
-      emit('setup-state', JSON.stringify({ step: 'server', server: '', character: '' }));
-      if (saved && saved.server && !setupTried && window.NC && NC.OnlineServers) {
-        setupTried = true;
+      stateEmit('server', '', '');
+      if (saved && saved.server && canTry('lb.serverTry', 10000, 3) && window.NC && NC.OnlineServers) {
         NC.OnlineServers.list().then(function (list) {
           var match = list.find(function (s) { return s.url === saved.server || s.name === saved.server; });
           if (match && NC.OnlineServers.pick) NC.OnlineServers.pick(match);
@@ -104,18 +117,21 @@ const BOT_SCRIPT: &str = r#"(function () {
       return;
     }
     if (cs) {
-      emit('setup-state', JSON.stringify({ step: 'character', server: (window.NC && NC.Online && NC.Online.origin) || '', character: '' }));
-      if (saved && saved.character && !charTried) {
+      stateEmit('character', (window.NC && NC.Online && NC.Online.origin) || '', '');
+      if (saved && saved.character && canTry('lb.charTry', 10000, 3)) {
         var plates = document.querySelectorAll('.cs-plates > *');
         for (var i = 0; i < plates.length; i++) {
           if (plates[i].textContent && plates[i].textContent.indexOf(saved.character) >= 0) {
-            charTried = true;
             plates[i].click();
             setTimeout(function () { var b = document.querySelector('.cs-play'); if (b) b.click(); }, 300);
             break;
           }
         }
       }
+      return;
+    }
+    if (Date.now() - setupStart > 30000 && !canTry('lb.setupTimeout', 60000, 1)) {
+      emit('ncs-status', 'Setup timeout. Show the game window and choose server or character.');
     }
   }
   var mapsSent = false;
@@ -377,6 +393,19 @@ fn default_game_url() -> String {
 }
 
 #[tauri::command]
+fn reset_bot(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("bot") {
+        let _ = window.destroy();
+    }
+    let script = r#"Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*bot-webview*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"#;
+    Command::new("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .output()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 fn boost_bot() -> Result<(), String> {
     let script = r#"Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*bot-webview*' } | ForEach-Object { try { (Get-Process -Id $_.ProcessId).PriorityClass = 'AboveNormal' } catch {} }"#;
     Command::new("powershell")
@@ -384,6 +413,32 @@ fn boost_bot() -> Result<(), String> {
         .output()
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+fn write_log(app: AppHandle, line: String) -> Result<(), String> {
+    let path = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("lightbox.log");
+    use std::io::Write;
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    let _ = writeln!(file, "{} {}", chrono_stamp(), line);
+    Ok(())
+}
+
+fn chrono_stamp() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    format!("{secs}")
 }
 
 fn home_url() -> String {
@@ -831,7 +886,9 @@ fn main() {
             load_setup,
             save_setup,
             clear_setup,
-            boost_bot
+            boost_bot,
+            reset_bot,
+            write_log
         ])
         .run(tauri::generate_context!())
         .expect("error while running Light Box");
