@@ -1,53 +1,46 @@
 # Light Box
 
-Light Box is a lightweight Windows browser for web games. It uses Tauri v2 and the system WebView2 (Chromium) runtime. It opens one window, starts fast, and uses little memory.
+Light Box is a dedicated Windows client for Night Camp. It uses Tauri v2 and the system WebView2 (Chromium) runtime. It removes other games and the generic URL bar, uses max-performance defaults, and keeps one launcher window plus one hidden game window.
 
 ## Download
 
 Download the Windows installer from this repository:
 
-`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.6_x64-setup.exe`
+`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.7_x64-setup.exe`
 
 The file is about 1 MB. WebView2 is already present on most Windows systems. If it is missing, the installer downloads it.
 
-Verify the file with the checksum in `releases/Light-Box_0.1.6_x64-setup.exe.sha256`:
+Verify the file with the checksum in `releases/Light-Box_0.1.7_x64-setup.exe.sha256`:
 
 ```powershell
-certutil -hashfile Light-Box_0.1.6_x64-setup.exe SHA256
+certutil -hashfile Light-Box_0.1.7_x64-setup.exe SHA256
 ```
 
 Compare the output with the hash in the `.sha256` file.
 
 ## How to install
 
-1. Download `Light-Box_0.1.6_x64-setup.exe`.
+1. Download `Light-Box_0.1.7_x64-setup.exe`.
 2. Double-click the file.
 3. Follow the installer prompts.
 4. Open Light Box from the Start menu.
 
 ## How to use
 
-1. Type a game address in the URL field, for example `poki.com`, then press Play.
-2. Or choose one of the preset buttons.
-3. The launcher closes and the game opens in the same window.
-4. Press `Ctrl+L` to return to the launcher.
+1. Press **Start / Play**.
+2. First run: choose server and character in the game window, then click **I'm ready**.
+3. Light Box saves that selection, hides the game window, and starts the smart chain.
+4. Later runs reselect the saved server and character automatically.
 
-Keyboard shortcuts:
+Keyboard shortcuts still work: `Ctrl+L` launcher, `Alt+Left` back, `Ctrl+R` reload, `F11` fullscreen.
 
-- `Ctrl+L` — home (launcher)
-- `Alt+Left` — back
-- `Ctrl+R` — reload
-- `F11` — toggle fullscreen
+### Setup again
 
-The menu at the top of the window also has Home, Back, Reload, Fullscreen, Edit presets file, and Clear game data.
+Use **Setup again** to clear saved selection and choose another server or character.
 
-### Fullscreen on play
+### Clear game data
 
-The launcher has a "Fullscreen on play" checkbox. It is on by default. Turn it off if you want the game to open in a normal window.
-
-### Presets
-
-Presets are stored in `presets.json` in the app config directory. The app creates the file with two examples on first run. Use "Add preset" in the launcher, or click "Edit presets file" to edit it in Notepad. After editing the file outside the app, return to the launcher with `Ctrl+L` to load the changes.
+Advanced section has **Clear game data**. It removes stored browsing data from the game window. This resets saved login state, so use it only when needed.
 
 ### Clear game data
 

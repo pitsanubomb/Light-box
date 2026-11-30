@@ -1,152 +1,166 @@
 const core = window.__TAURI__ && window.__TAURI__.core;
-const invoke = (command, args) => core.invoke(command, args);
+const events = window.__TAURI__ && window.__TAURI__.event;
+const invoke = (command, args = {}) => core.invoke(command, args);
 
-const urlInput = document.getElementById('url');
-const form = document.getElementById('urlForm');
-const presetList = document.getElementById('presetList');
-const statusText = document.getElementById('status');
-const autoFullscreen = document.getElementById('autoFullscreen');
-const smallWindow = document.getElementById('smallWindow');
+const el = (id) => document.getElementById(id);
+const statusText = el('status');
+const setupBadge = el('setupBadge');
+const botDetails = el('botDetails');
+const detailName = el('detailName');
+const detailLevel = el('detailLevel');
+const detailHp = el('detailHp');
+const detailSp = el('detailSp');
+const detailZone = el('detailZone');
+const detailClock = el('detailClock');
+const detailElapsed = el('detailElapsed');
+const detailUpdate = el('detailUpdate');
+const detailError = el('detailError');
+const mapSearch = el('mapSearch');
+const mapList = el('mapList');
+const mapCount = el('mapCount');
+const smartOutput = el('smartOutput');
+const smartTargets = el('smartTargets');
+const smartItem = el('smartItem');
+const diagOutput = el('diagOutput');
+const proxyWarning = el('proxyWarning');
 
-let presets = [];
+let defaultUrl = '';
+let botMaps = [];
+let botRunning = false;
+let botStartedAt = null;
+let lastTelemetryAt = null;
+let setupDone = false;
+let autoStarted = false;
+let step = 'unknown';
 
-function setStatus(message) {
-  statusText.textContent = message || '';
+function setStatus(text) {
+  statusText.textContent = text || '';
 }
 
-function normalizeUrl(raw) {
-  const value = String(raw || '').trim();
-  if (!value) return null;
-  const candidate = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//.test(value) ? value : `https://${value}`;
-  try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    return parsed.href;
-  } catch {
-    return null;
-  }
+function setBadge(text, ok) {
+  setupBadge.textContent = text;
+  setupBadge.classList.toggle('ok', !!ok);
 }
 
-async function play(raw) {
-  const url = normalizeUrl(raw);
-  if (!url) {
-    setStatus('Enter a valid http or https address.');
+function formatElapsed() {
+  if (!botStartedAt) return '0s';
+  const seconds = Math.max(0, Math.floor((Date.now() - botStartedAt) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+function updateDetails() {
+  botDetails.hidden = !botRunning;
+  detailElapsed.textContent = formatElapsed();
+  detailUpdate.textContent = lastTelemetryAt ? new Date(lastTelemetryAt).toLocaleTimeString() : '-';
+
+  const stale = botRunning && (!lastTelemetryAt || Date.now() - lastTelemetryAt > 10000);
+  if (!botRunning) {
+    detailError.textContent = '';
     return;
   }
+  if (stale) {
+    detailError.textContent = 'No game update for 10 seconds. Bot may be stalled.';
+    setStatus('Bot running, but no game update. Check the game window.');
+  } else {
+    detailError.textContent = '';
+  }
+}
 
+async function refreshBotStatus() {
   try {
-    if (smallWindow.checked) {
-      await invoke('set_window_size', { width: 1024, height: 640 });
+    botRunning = await invoke('bot_status');
+    if (botRunning && !botStartedAt) botStartedAt = Date.now();
+    if (!botRunning) {
+      botStartedAt = null;
+      lastTelemetryAt = null;
+      autoStarted = false;
     }
-    if (autoFullscreen.checked) {
-      await invoke('set_fullscreen', { value: true });
+    updateDetails();
+  } catch {
+    botRunning = false;
+    updateDetails();
+  }
+}
+
+async function smartAction(action, arg = '') {
+  if (!botRunning) {
+    await startBot(false);
+  }
+  try {
+    await invoke('smart_call', { action, arg });
+    smartOutput.textContent = `Command sent: ${action}`;
+  } catch (error) {
+    smartOutput.textContent = String(error);
+  }
+}
+
+async function startBot(forceVisible) {
+  try {
+    if (forceVisible) {
+      await invoke('clear_setup');
+      setupDone = false;
+      setBadge('Setup needed', false);
     }
-    await invoke('open_url', { url });
+    if (!botRunning) {
+      await invoke('start_bot', { url: defaultUrl });
+      await invoke('boost_bot');
+      botRunning = true;
+      botStartedAt = Date.now();
+      lastTelemetryAt = null;
+    }
+    if (forceVisible || !setupDone) {
+      await invoke('show_bot');
+      setStatus('Setup: choose server, then character. Click I\'m ready when in game.');
+    } else {
+      setStatus('Reselecting saved server and character...');
+    }
+    refreshBotStatus();
   } catch (error) {
     setStatus(String(error));
   }
 }
 
-async function loadPresets() {
-  try {
-    presets = await invoke('read_presets');
-    renderPresets();
-  } catch (error) {
-    setStatus(`Cannot read presets: ${error}`);
-  }
-}
-
-async function savePresets() {
-  await invoke('write_presets', { presets });
-}
-
-function renderPresets() {
-  presetList.replaceChildren();
-
-  presets.forEach((preset, index) => {
-    const card = document.createElement('div');
-    card.className = 'preset';
-
-    const playButton = document.createElement('button');
-    playButton.type = 'button';
-    playButton.className = 'name';
-    playButton.textContent = preset.name;
-    playButton.title = preset.url;
-    playButton.addEventListener('click', () => play(preset.url));
-
-    const removeButton = document.createElement('button');
-    removeButton.type = 'button';
-    removeButton.className = 'remove';
-    removeButton.textContent = '×';
-    removeButton.title = `Remove ${preset.name}`;
-    removeButton.addEventListener('click', async () => {
-      presets.splice(index, 1);
-      try {
-        await savePresets();
-        renderPresets();
-      } catch (error) {
-        presets.splice(index, 0, preset);
-        setStatus(`Cannot save presets: ${error}`);
-      }
-    });
-
-    card.append(playButton, removeButton);
-    presetList.append(card);
+function renderMaps() {
+  const query = mapSearch.value.trim().toLowerCase();
+  const shown = botMaps.filter((map) => {
+    const hay = `${map.name} ${map.area} ${map.level} ${map.note}`.toLowerCase();
+    return !query || hay.includes(query);
   });
-
-  if (presets.length === 0) {
+  mapCount.textContent = `${shown.length} of ${botMaps.length} maps`;
+  mapList.replaceChildren();
+  for (const map of shown) {
+    const card = document.createElement('div');
+    card.className = 'map-card';
+    const title = document.createElement('b');
+    title.textContent = map.name || map.id;
+    const detail = document.createElement('span');
+    const parts = [map.level, map.area ? `Area ${map.area}` : '', map.section ? `Sec ${map.section}` : ''].filter(Boolean);
+    detail.textContent = `${parts.join(' · ')}\n${map.note || ''}`;
+    card.append(title, detail);
+    mapList.append(card);
+  }
+  if (!shown.length) {
     const empty = document.createElement('p');
-    empty.textContent = 'No presets yet. Add one below.';
-    presetList.append(empty);
+    empty.className = 'muted';
+    empty.textContent = botMaps.length ? 'No map matches that search.' : 'Start the bot to load map data.';
+    mapList.append(empty);
   }
 }
 
-form.addEventListener('submit', (event) => {
-  event.preventDefault();
-  play(urlInput.value);
-});
-
-document.getElementById('addPreset').addEventListener('click', async () => {
-  const name = window.prompt('Preset name');
-  if (!name) return;
-  const raw = window.prompt('Game URL');
-  const url = normalizeUrl(raw);
-  if (!url) {
-    setStatus('Preset not added. Enter a valid http or https address.');
-    return;
+function renderSmartTargets(items, kind) {
+  smartTargets.replaceChildren();
+  for (const item of items) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = kind === 'map' ? `${item.name} · ${item.level}` : `${item.monster} → ${item.mapName || item.map}`;
+    button.addEventListener('click', () => {
+      const target = kind === 'map' ? { map: item.id } : { map: item.map };
+      smartAction('hunt', JSON.stringify(target));
+    });
+    smartTargets.append(button);
   }
-
-  const next = [...presets, { name: name.trim(), url }];
-  try {
-    await invoke('write_presets', { presets: next });
-    presets = next;
-    renderPresets();
-  } catch (error) {
-    setStatus(`Cannot save presets: ${error}`);
-  }
-});
-
-document.getElementById('clearData').addEventListener('click', async () => {
-  try {
-    await invoke('clear_game_data');
-    setStatus('Game data cleared.');
-  } catch (error) {
-    setStatus(`Cannot clear data: ${error}`);
-  }
-});
-
-document.getElementById('openPresets').addEventListener('click', async () => {
-  try {
-    const path = await invoke('presets_location');
-    await invoke('open_presets_file');
-    setStatus(`Presets file: ${path}. Edit, save, then replay.`);
-  } catch (error) {
-    setStatus(`Cannot open presets: ${error}`);
-  }
-});
-
-const diagOutput = document.getElementById('diagOutput');
-const proxyWarning = document.getElementById('proxyWarning');
+}
 
 async function runDiagnostic(command, label) {
   diagOutput.textContent = `${label}...`;
@@ -160,266 +174,74 @@ async function runDiagnostic(command, label) {
 function graphicsCheck() {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-  if (!gl) {
-    return 'WebGL unavailable. The game may fail or render slowly.';
-  }
-
+  if (!gl) return 'WebGL unavailable.';
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
-  const renderer = debug
-    ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
-    : gl.getParameter(gl.RENDERER);
-  const vendor = debug
-    ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL)
-    : gl.getParameter(gl.VENDOR);
+  const renderer = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   const software = /swiftshader|basic render|software|llvmpipe/i.test(renderer || '');
-
-  return [
-    `Renderer: ${renderer}`,
-    `Vendor: ${vendor}`,
-    `Device pixel ratio: ${window.devicePixelRatio}`,
-    `Screen: ${window.screen.width}x${window.screen.height}`,
-    `Software rendering: ${software ? 'YES - expect lag' : 'No'}`,
-  ].join('\n');
+  return `Renderer: ${renderer}\nSoftware rendering: ${software ? 'YES - expect lag' : 'No'}`;
 }
 
-document.getElementById('pingServer').addEventListener('click', () => {
-  runDiagnostic('ping_host', 'Pinging Night Camp server, 20 packets');
-});
-
-document.getElementById('traceServer').addEventListener('click', () => {
-  runDiagnostic('trace_host', 'Tracing route');
-});
-
-document.getElementById('graphicsCheck').addEventListener('click', () => {
-  diagOutput.textContent = graphicsCheck();
-});
-
-const botAck = document.getElementById('botAck');
-const botStatus = document.getElementById('botStatus');
-const mapSearch = document.getElementById('mapSearch');
-const mapList = document.getElementById('mapList');
-const mapCount = document.getElementById('mapCount');
-
-const botDetails = document.getElementById('botDetails');
-const detailName = document.getElementById('detailName');
-const detailLevel = document.getElementById('detailLevel');
-const detailHp = document.getElementById('detailHp');
-const detailSp = document.getElementById('detailSp');
-const detailZone = document.getElementById('detailZone');
-const detailClock = document.getElementById('detailClock');
-const detailElapsed = document.getElementById('detailElapsed');
-const detailUpdate = document.getElementById('detailUpdate');
-const detailError = document.getElementById('detailError');
-
-let botMaps = [];
-let botRunning = false;
-let botStartedAt = null;
-let lastTelemetryAt = null;
-
-function formatElapsed() {
-  if (!botStartedAt) return '0s';
-  const seconds = Math.max(0, Math.floor((Date.now() - botStartedAt) / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes}m ${seconds % 60}s`;
-}
-
-function updateBotView() {
-  botDetails.hidden = !botRunning;
-  detailElapsed.textContent = formatElapsed();
-
-  const stale = botRunning && (!lastTelemetryAt || Date.now() - lastTelemetryAt > 10000);
-  if (!botRunning) {
-    botStatus.textContent = '';
-    detailError.textContent = '';
-  } else if (stale) {
-    botStatus.textContent = 'Bot running, but no game update for 10 seconds. Possible stall.';
-    detailError.textContent = 'No telemetry received recently.';
-  } else {
-    botStatus.textContent = 'Bot running hidden. Live details below.';
-    detailError.textContent = '';
-  }
-  detailUpdate.textContent = lastTelemetryAt
-    ? new Date(lastTelemetryAt).toLocaleTimeString()
-    : '-';
-}
-
-function botGameUrl(raw) {
-  const normalized = normalizeUrl(raw || presets[0].url);
-  if (!normalized) return null;
-  const parsed = new URL(normalized);
-  parsed.searchParams.delete('bgrun');
-  return parsed.href;
-}
-
-function renderMaps() {
-  const query = mapSearch.value.trim().toLowerCase();
-  const shown = botMaps.filter((map) => {
-    const hay = `${map.name} ${map.area} ${map.level} ${map.note}`.toLowerCase();
-    return !query || hay.includes(query);
-  });
-
-  mapCount.textContent = `${shown.length} of ${botMaps.length} maps`;
-  mapList.replaceChildren();
-
-  for (const map of shown) {
-    const card = document.createElement('div');
-    card.className = 'map-card';
-
-    const title = document.createElement('b');
-    title.textContent = map.name || map.id;
-
-    const detail = document.createElement('span');
-    const parts = [map.level, map.area ? `Area ${map.area}` : '', map.section ? `Sec ${map.section}` : ''].filter(Boolean);
-    detail.textContent = `${parts.join(' · ')}\n${map.note || ''}`;
-
-    card.append(title, detail);
-    mapList.append(card);
-  }
-
-  if (!shown.length) {
-    const empty = document.createElement('p');
-    empty.textContent = botMaps.length ? 'No map matches that search.' : 'Start the bot to load map data.';
-    mapList.append(empty);
-  }
-}
-
-async function refreshBotStatus() {
-  try {
-    botRunning = await invoke('bot_status');
-    if (botRunning && !botStartedAt) botStartedAt = Date.now();
-    if (!botRunning) {
-      botStartedAt = null;
-      lastTelemetryAt = null;
+async function afterGameEntry(data) {
+  if (data && data.server && data.character && !setupDone) {
+    try {
+      await invoke('save_setup', { server: data.server, character: data.character });
+      setupDone = true;
+      setBadge('Setup saved', true);
+    } catch {
+      setBadge('Setup in game', true);
     }
-    updateBotView();
-  } catch {
-    botRunning = false;
-    updateBotView();
+  }
+  if (!autoStarted) {
+    autoStarted = true;
+    try { await invoke('hide_bot'); } catch {}
+    await smartAction('startQuest');
+    setStatus('In game. Smart chain started.');
   }
 }
 
-document.getElementById('startBot').addEventListener('click', async () => {
-  if (!botAck.checked) {
-    botStatus.textContent = 'Confirm the warning first.';
-    return;
-  }
-  const url = botGameUrl(urlInput.value);
-  if (!url) {
-    botStatus.textContent = 'Enter a valid game URL first.';
-    return;
-  }
-  botStatus.textContent = 'Starting hidden bot...';
-  try {
-    await invoke('start_bot', { url });
-    botRunning = true;
-    botStartedAt = Date.now();
-    lastTelemetryAt = null;
-    updateBotView();
-  } catch (error) {
-    botStatus.textContent = String(error);
-  }
+el('startSetup').addEventListener('click', () => startBot(false));
+el('setupAgain').addEventListener('click', () => startBot(true));
+el('readySetup').addEventListener('click', () => smartAction('saveSetup'));
+el('showBot').addEventListener('click', async () => {
+  try { await invoke('show_bot'); setStatus('Game window shown.'); } catch (error) { setStatus(String(error)); }
+});
+el('hideBot').addEventListener('click', async () => {
+  try { await invoke('hide_bot'); setStatus('Game window hidden.'); } catch (error) { setStatus(String(error)); }
+});
+el('refreshInfo').addEventListener('click', async () => {
+  await smartAction('probe');
+  await smartAction('recommend');
+  await invoke('rescan_maps').catch(() => {});
 });
 
-document.getElementById('stopBot').addEventListener('click', async () => {
-  try {
-    await invoke('stop_bot');
-    botRunning = false;
-    botStartedAt = null;
-    lastTelemetryAt = null;
-    updateBotView();
-  } catch (error) {
-    botStatus.textContent = String(error);
-  }
+el('smartStart').addEventListener('click', () => smartAction('startQuest'));
+el('smartStop').addEventListener('click', () => smartAction('stopQuest'));
+el('smartRecommend').addEventListener('click', () => smartAction('recommend'));
+el('smartLevel').addEventListener('click', () => smartAction('levelUp'));
+el('smartSell').addEventListener('click', () => smartAction('sell'));
+el('apiProbe').addEventListener('click', () => smartAction('probe'));
+el('smartFind').addEventListener('click', () => smartAction('find', smartItem.value.trim()));
+el('clearData').addEventListener('click', async () => {
+  try { await invoke('clear_game_data'); setStatus('Game data cleared.'); } catch (error) { setStatus(String(error)); }
 });
-
-document.getElementById('rescanMaps').addEventListener('click', async () => {
-  try {
-    await invoke('rescan_maps');
-    botStatus.textContent = 'Rescanning map data...';
-  } catch (error) {
-    botStatus.textContent = String(error);
-  }
-});
-
-document.getElementById('showBot').addEventListener('click', async () => {
-  try {
-    await invoke('show_bot');
-    botStatus.textContent = 'Game window shown. Click Hide to return to hidden mode.';
-  } catch (error) {
-    botStatus.textContent = String(error);
-  }
-});
-
-document.getElementById('hideBot').addEventListener('click', async () => {
-  try {
-    await invoke('hide_bot');
-    updateBotView();
-  } catch (error) {
-    botStatus.textContent = String(error);
-  }
-});
-
+el('pingServer').addEventListener('click', () => runDiagnostic('ping_host', 'Pinging game server'));
+el('traceServer').addEventListener('click', () => runDiagnostic('trace_host', 'Tracing route'));
+el('graphicsCheck').addEventListener('click', () => { diagOutput.textContent = graphicsCheck(); });
 mapSearch.addEventListener('input', renderMaps);
 
-const smartOutput = document.getElementById('smartOutput');
-const smartTargets = document.getElementById('smartTargets');
-const smartItem = document.getElementById('smartItem');
-
-async function smartAction(action, arg = '') {
-  try {
-    await invoke('smart_call', { action, arg });
-  } catch (error) {
-    smartOutput.textContent = String(error);
-  }
-}
-
-function renderSmartTargets(items, kind) {
-  smartTargets.replaceChildren();
-  for (const item of items) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = kind === 'map'
-      ? `${item.name} · ${item.level}`
-      : `${item.monster} → ${item.mapName || item.map}`;
-    button.addEventListener('click', () => {
-      const target = kind === 'map' ? { map: item.id } : { map: item.map };
-      smartAction('hunt', JSON.stringify(target));
-    });
-    smartTargets.append(button);
-  }
-}
-
-document.getElementById('smartStart').addEventListener('click', () => smartAction('startQuest'));
-document.getElementById('smartStop').addEventListener('click', () => smartAction('stopQuest'));
-document.getElementById('smartRecommend').addEventListener('click', () => smartAction('recommend'));
-document.getElementById('smartLevel').addEventListener('click', () => smartAction('levelUp'));
-document.getElementById('smartSell').addEventListener('click', () => smartAction('sell'));
-document.getElementById('smartFind').addEventListener('click', () => smartAction('find', smartItem.value.trim()));
-
-autoFullscreen.addEventListener('change', () => {
-  localStorage.setItem('autoFullscreen', String(autoFullscreen.checked));
-});
-
-smallWindow.addEventListener('change', () => {
-  localStorage.setItem('smallWindow', String(smallWindow.checked));
-});
-
-if (!core) {
-  setStatus('Tauri API not available. Run the app with npm run dev.');
+if (!core || !events) {
+  setStatus('Tauri API not available. Run the installed app.');
 } else {
-  autoFullscreen.checked = localStorage.getItem('autoFullscreen') !== 'false';
-  smallWindow.checked = localStorage.getItem('smallWindow') === 'true';
-  loadPresets();
-  window.__TAURI__.event.listen('bot-maps', (event) => {
+  events.listen('setup-state', (event) => {
     try {
-      botMaps = JSON.parse(event.payload);
-      renderMaps();
-    } catch {
-      botStatus.textContent = 'Map data could not be read.';
-    }
+      const data = JSON.parse(event.payload);
+      step = data.step || step;
+      if (step === 'server') setStatus('Choose a server in the game window.');
+      if (step === 'character') setStatus('Choose a character in the game window.');
+      if (step === 'playing') afterGameEntry(data);
+    } catch {}
   });
-  window.__TAURI__.event.listen('bot-telemetry', (event) => {
+  events.listen('bot-telemetry', (event) => {
     try {
       const data = JSON.parse(event.payload);
       detailName.textContent = data.name || '-';
@@ -429,46 +251,50 @@ if (!core) {
       detailZone.textContent = data.zone || '-';
       detailClock.textContent = data.clock || '-';
       lastTelemetryAt = Date.now();
-      updateBotView();
-    } catch {
-      detailError.textContent = 'Telemetry could not be read.';
-    }
+      updateDetails();
+    } catch {}
   });
-  window.__TAURI__.event.listen('ncs-status', (event) => {
-    smartOutput.textContent = event.payload;
+  events.listen('bot-maps', (event) => {
+    try { botMaps = JSON.parse(event.payload); renderMaps(); } catch {}
   });
-  window.__TAURI__.event.listen('ncs-recommend', (event) => {
+  events.listen('ncs-status', (event) => { smartOutput.textContent = event.payload; });
+  events.listen('ncs-recommend', (event) => {
     try {
       const maps = JSON.parse(event.payload);
       smartOutput.textContent = maps.length
-        ? maps.map((m) => `${m.name} · ${m.level} · route ${m.route} · score ${m.score.toFixed(1)}`).join('\n')
-        : 'No safe map found. Join the game and try again.';
+        ? maps.map((m) => `${m.name} · ${m.level} · route ${m.route}`).join('\n')
+        : 'No safe map found.';
       renderSmartTargets(maps, 'map');
-    } catch {
-      smartOutput.textContent = 'Map recommendation could not be read.';
-    }
+    } catch { smartOutput.textContent = 'Map result error.'; }
   });
-  window.__TAURI__.event.listen('ncs-find', (event) => {
+  events.listen('ncs-find', (event) => {
     try {
       const data = JSON.parse(event.payload);
       const lines = [`${data.name} (${data.id})`];
-      for (const s of data.sources) lines.push(`${s.monster} · ${s.mapName || s.map} · ${s.level}`);
+      for (const source of data.sources) lines.push(`${source.monster} · ${source.mapName || source.map} · ${source.level}`);
       if (data.where && data.where.length) lines.push('', ...data.where);
-      if (!data.sources.length) lines.push('No drop source found in public game data.');
+      if (!data.sources.length) lines.push('No source found.');
       smartOutput.textContent = lines.join('\n');
       renderSmartTargets(data.sources, 'item');
-    } catch {
-      smartOutput.textContent = 'Item result could not be read.';
-    }
+    } catch { smartOutput.textContent = 'Item result error.'; }
   });
+  events.listen('api-probe', (event) => {
+    try {
+      const data = JSON.parse(event.payload);
+      smartOutput.textContent = Object.entries(data).map(([key, value]) => `${key}: ${value}`).join('\n');
+    } catch {}
+  });
+
+  invoke('default_game_url').then((url) => { defaultUrl = url; }).catch(() => {});
+  invoke('load_setup').then((setup) => {
+    setupDone = !!setup;
+    setBadge(setupDone ? 'Setup saved' : 'Setup needed', setupDone);
+    setStatus(setupDone ? 'Ready. Press Start / Play to resume.' : 'First run: press Start / Play to set up server and character.');
+  }).catch(() => {});
+  invoke('proxy_warning').then((warning) => {
+    if (warning) proxyWarning.textContent = warning;
+  }).catch(() => {});
   refreshBotStatus();
   setInterval(refreshBotStatus, 2000);
-  setInterval(() => {
-    if (botRunning) updateBotView();
-  }, 1000);
-  invoke('proxy_warning')
-    .then((warning) => {
-      if (warning) proxyWarning.textContent = warning;
-    })
-    .catch(() => {});
+  setInterval(updateDetails, 1000);
 }

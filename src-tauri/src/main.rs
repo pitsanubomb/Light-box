@@ -75,10 +75,51 @@ const BOT_SCRIPT: &str = r#"(function () {
       }));
     } catch (e) {}
   }
+  var setupTried = false;
+  var charTried = false;
+  function setupTick() {
+    if (!window.__TAURI__ || !window.__TAURI__.event) return;
+    var g = window.NC && window.NC.game, p = g && g.player;
+    if (p) {
+      emit('setup-state', JSON.stringify({ step: 'playing',
+        server: (window.NC && NC.Online && NC.Online.origin) || '',
+        character: p.name || String(p.id || ''), level: p.lv || 0 }));
+      return;
+    }
+    var ss = document.querySelector('.ss-root:not([hidden])');
+    var cs = document.querySelector('.cs-root:not([hidden])');
+    var saved = window.__LB_SETUP__;
+    if (ss) {
+      emit('setup-state', JSON.stringify({ step: 'server', server: '', character: '' }));
+      if (saved && saved.server && !setupTried && window.NC && NC.OnlineServers) {
+        setupTried = true;
+        NC.OnlineServers.list().then(function (list) {
+          var match = list.find(function (s) { return s.url === saved.server || s.name === saved.server; });
+          if (match && NC.OnlineServers.pick) NC.OnlineServers.pick(match);
+        }).catch(function () {});
+      }
+      return;
+    }
+    if (cs) {
+      emit('setup-state', JSON.stringify({ step: 'character', server: (window.NC && NC.Online && NC.Online.origin) || '', character: '' }));
+      if (saved && saved.character && !charTried) {
+        var plates = document.querySelectorAll('.cs-plates > *');
+        for (var i = 0; i < plates.length; i++) {
+          if (plates[i].textContent && plates[i].textContent.indexOf(saved.character) >= 0) {
+            charTried = true;
+            plates[i].click();
+            setTimeout(function () { var b = document.querySelector('.cs-play'); if (b) b.click(); }, 300);
+            break;
+          }
+        }
+      }
+    }
+  }
   var mapsSent = false;
   var telemetryTimer = null;
   function tick() {
     if (!window.__TAURI__ || !window.__TAURI__.event) return;
+    setupTick();
     if (!mapsSent) mapsSent = sendMaps();
     if (!telemetryTimer && document.getElementById('time')) {
       telemetryTimer = setInterval(sendTelemetry, 2000);
@@ -232,6 +273,31 @@ const SMART_SCRIPT: &str = r#"(function () {
         if (data && data.map) farmMap(data.map);
         else status('No map in hunt target');
       } catch (e) { status('Bad hunt target'); }
+    },
+    probe: function () {
+      var g = game(), p = g && g.player;
+      emit('api-probe', JSON.stringify({
+        NCSmart: !!window.NCSmart,
+        QuestAuto: !!(window.NC && NC.QuestAuto),
+        Auto: !!(window.NC && NC.Auto),
+        Travel: !!(window.NC && NC.Travel),
+        mapInfo: !!(window.NC && NC.mapInfo),
+        MAT_DROPS: !!(window.NC && NC.MAT_DROPS),
+        MapDrops: !!(window.NC && NC.MapDrops),
+        Econ: !!(window.NC && NC.Econ),
+        Shop: !!(window.NC && NC.Shop),
+        ServerSelect: !!(window.NC && NC.ServerSelect),
+        OnlineServers: !!(window.NC && NC.OnlineServers),
+        CharSel: !!(window.NC && NC.CharSel),
+        inGame: !!p
+      }));
+    },
+    saveSetup: function () {
+      var g = game(), p = g && g.player;
+      if (!p) { status('Enter the game first'); return; }
+      emit('setup-state', JSON.stringify({ step: 'playing',
+        server: (window.NC && NC.Online && NC.Online.origin) || '',
+        character: p.name || String(p.id || ''), level: p.lv || 0 }));
     }
   };
 })();"#;
@@ -242,6 +308,12 @@ static HOME_URL: OnceLock<String> = OnceLock::new();
 struct Preset {
     name: String,
     url: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct SavedSetup {
+    server: String,
+    character: String,
 }
 
 fn presets_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -256,6 +328,53 @@ fn ensure_presets_file(app: &AppHandle) -> Result<PathBuf, String> {
         fs::write(&path, DEFAULT_PRESETS).map_err(|e| e.to_string())?;
     }
     Ok(path)
+}
+
+fn setup_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("setup.json"))
+}
+
+#[tauri::command]
+fn load_setup(app: AppHandle) -> Result<Option<SavedSetup>, String> {
+    let path = setup_path(&app)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_setup(app: AppHandle, server: String, character: String) -> Result<(), String> {
+    let setup = SavedSetup { server, character };
+    let text = serde_json::to_string_pretty(&setup).map_err(|e| e.to_string())?;
+    fs::write(setup_path(&app)?, text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn clear_setup(app: AppHandle) -> Result<(), String> {
+    let path = setup_path(&app)?;
+    if path.exists() {
+        fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn default_game_url() -> String {
+    NIGHTCAMP_ULTRA_URL.replace("&bgrun=0", "")
+}
+
+#[tauri::command]
+fn boost_bot() -> Result<(), String> {
+    let script = r#"Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*bot-webview*' } | ForEach-Object { try { (Get-Process -Id $_.ProcessId).PriorityClass = 'AboveNormal' } catch {} }"#;
+    Command::new("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .output()
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn home_url() -> String {
@@ -511,7 +630,10 @@ async fn start_bot(app: AppHandle, url: String) -> Result<(), String> {
         .join("bot-webview");
     fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
 
-    let init_script = format!("{BOT_SCRIPT}\n{SMART_SCRIPT}");
+    let saved_setup = load_setup(app.clone()).unwrap_or(None);
+    let setup_json = serde_json::to_string(&saved_setup).unwrap_or_else(|_| "null".to_string());
+    let setup_script = format!("window.__LB_SETUP__ = {setup_json};");
+    let init_script = format!("{setup_script}\n{BOT_SCRIPT}\n{SMART_SCRIPT}");
 
     WebviewWindowBuilder::new(&app, "bot", WebviewUrl::External(parsed))
         .title("Night Camp Bot")
@@ -574,6 +696,8 @@ fn smart_call(app: AppHandle, action: String, arg: String) -> Result<(), String>
         "find",
         "sell",
         "hunt",
+        "probe",
+        "saveSetup",
     ];
     if !allowed.contains(&action.as_str()) {
         return Err("Unknown smart action".to_string());
@@ -646,18 +770,24 @@ fn main() {
             window.set_menu(menu)?;
 
             let handle = app.handle().clone();
-            let telemetry_handle = handle.clone();
-            app.listen("bot-map-data", move |event: Event| {
-                if let Some(main) = telemetry_handle.get_webview_window("main") {
-                    let _ = main.emit("bot-maps", event.payload());
-                }
-            });
-
-            app.listen("bot-telemetry", move |event: Event| {
-                if let Some(main) = handle.get_webview_window("main") {
-                    let _ = main.emit("bot-telemetry", event.payload());
-                }
-            });
+            let forwards = [
+                ("bot-map-data", "bot-maps"),
+                ("bot-telemetry", "bot-telemetry"),
+                ("setup-state", "setup-state"),
+                ("ncs-status", "ncs-status"),
+                ("ncs-recommend", "ncs-recommend"),
+                ("ncs-find", "ncs-find"),
+                ("api-probe", "api-probe"),
+            ];
+            for (from, to) in forwards {
+                let target = to.to_string();
+                let app_handle = handle.clone();
+                app.listen(from, move |event: Event| {
+                    if let Some(main) = app_handle.get_webview_window("main") {
+                        let _ = main.emit(&target, event.payload());
+                    }
+                });
+            }
 
             Ok(())
         })
@@ -687,7 +817,12 @@ fn main() {
             rescan_maps,
             show_bot,
             hide_bot,
-            smart_call
+            smart_call,
+            default_game_url,
+            load_setup,
+            save_setup,
+            clear_setup,
+            boost_bot
         ])
         .run(tauri::generate_context!())
         .expect("error while running Light Box");

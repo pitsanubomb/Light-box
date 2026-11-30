@@ -3,58 +3,61 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Light Box</title>
+    <title>Light Box · Night Camp</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <main>
       <header>
         <h1>Light Box</h1>
-        <p>Open a web game. One window. Low memory.</p>
+        <p>Dedicated Night Camp client. Max performance, one window.</p>
       </header>
 
-      <form id="urlForm" autocomplete="off">
-        <label for="url">Game URL</label>
-        <div class="row">
-          <input id="url" type="text" placeholder="poki.com or https://site/game" />
-          <button type="submit" class="primary">Play</button>
-        </div>
-      </form>
+      <div id="status" class="status-big" role="status">Loading...</div>
 
-      <section class="options">
-        <label class="check">
-          <input id="autoFullscreen" type="checkbox" checked />
-          Fullscreen on play
-        </label>
-        <label class="check">
-          <input id="smallWindow" type="checkbox" />
-          Small window on play
-        </label>
-        <button id="clearData" type="button">Clear game data</button>
-        <button id="openPresets" type="button">Edit presets file</button>
+      <section class="card">
+        <div class="section-head">
+          <h2>Play</h2>
+          <span id="setupBadge" class="badge">Setup needed</span>
+        </div>
+        <div class="row wrap">
+          <button id="startSetup" type="button" class="primary big">Start / Play</button>
+          <button id="setupAgain" type="button">Setup again</button>
+          <button id="readySetup" type="button">I'm ready</button>
+        </div>
+        <div class="row wrap">
+          <button id="showBot" type="button">Show game window</button>
+          <button id="hideBot" type="button">Hide game window</button>
+          <button id="refreshInfo" type="button">Refresh info</button>
+        </div>
       </section>
 
-      <section>
-        <div class="section-head">
-          <h2>Presets</h2>
-          <button id="addPreset" type="button">Add preset</button>
+      <section class="card" id="botDetails" hidden>
+        <div class="section-head"><h2>Live details</h2></div>
+        <div class="detail-grid">
+          <div><span>Character</span><b id="detailName">-</b></div>
+          <div><span>Level</span><b id="detailLevel">-</b></div>
+          <div><span>HP</span><b id="detailHp">-</b></div>
+          <div><span>SP</span><b id="detailSp">-</b></div>
+          <div><span>Zone</span><b id="detailZone">-</b></div>
+          <div><span>Game clock</span><b id="detailClock">-</b></div>
+          <div><span>Running</span><b id="detailElapsed">0s</b></div>
+          <div><span>Last update</span><b id="detailUpdate">-</b></div>
         </div>
-        <div id="presetList" class="presets"></div>
+        <p id="detailError" class="warning"></p>
       </section>
 
-      <section class="smart-section">
-        <div class="section-head">
-          <h2>Smart bot</h2>
-          <span class="muted">Game AUTO APIs</span>
-        </div>
-        <div class="row wrap bot-buttons">
-          <button id="smartStart" type="button">Start smart chain</button>
+      <section class="card">
+        <div class="section-head"><h2>Smart bot</h2><span class="muted">Game AUTO APIs</span></div>
+        <div class="row wrap">
+          <button id="smartStart" type="button" class="primary">Start smart chain</button>
           <button id="smartStop" type="button">Stop chain</button>
           <button id="smartRecommend" type="button">Recommend map</button>
           <button id="smartLevel" type="button">Level up</button>
           <button id="smartSell" type="button">Sell &amp; restock</button>
+          <button id="apiProbe" type="button">API probe</button>
         </div>
-        <div class="row bot-buttons">
+        <div class="row">
           <input id="smartItem" type="text" placeholder="Item name or id" />
           <button id="smartFind" type="button">Find item</button>
         </div>
@@ -62,70 +65,27 @@
         <div id="smartTargets" class="presets"></div>
       </section>
 
-      <section class="bot-section">
-        <div class="section-head">
-          <h2>Bot mode (hidden)</h2>
-          <span class="muted">Night Camp AUTO</span>
-        </div>
-        <p class="warn-text">
-          Warning: the game's built-in AUTO can break game rules and may get your account banned.
-          Light Box does not cheat and does not read your account. Use this only if allowed by the game.
-        </p>
-        <label class="check">
-          <input id="botAck" type="checkbox" />
-          I understand the risk and want hidden AUTO
-        </label>
-        <div class="row wrap bot-buttons">
-          <button id="startBot" type="button">Start bot</button>
-          <button id="stopBot" type="button">Stop bot</button>
-          <button id="rescanMaps" type="button">Rescan maps</button>
-        </div>
-        <p id="botStatus" class="status"></p>
-
-        <div id="botDetails" class="bot-details" hidden>
-          <div class="detail-grid">
-            <div><span>Character</span><b id="detailName">-</b></div>
-            <div><span>Level</span><b id="detailLevel">-</b></div>
-            <div><span>HP</span><b id="detailHp">-</b></div>
-            <div><span>SP</span><b id="detailSp">-</b></div>
-            <div><span>Zone</span><b id="detailZone">-</b></div>
-            <div><span>Game clock</span><b id="detailClock">-</b></div>
-            <div><span>Running</span><b id="detailElapsed">0s</b></div>
-            <div><span>Last update</span><b id="detailUpdate">-</b></div>
-          </div>
-          <p id="detailError" class="warning"></p>
-          <div class="row wrap bot-buttons">
-            <button id="showBot" type="button">Show game window</button>
-            <button id="hideBot" type="button">Hide game window</button>
-          </div>
-        </div>
-
-        <div class="section-head">
-          <h2>Map finder</h2>
-        </div>
+      <section class="card">
+        <div class="section-head"><h2>Map finder</h2></div>
         <input id="mapSearch" type="text" placeholder="Search map name, area, or monster" />
         <p id="mapCount" class="muted"></p>
         <div id="mapList" class="map-list"></div>
       </section>
 
-      <section class="diagnostics">
-        <div class="section-head">
-          <h2>Network check</h2>
-          <span class="muted">Night Camp server</span>
-        </div>
+      <details class="card">
+        <summary>Advanced</summary>
         <div class="row wrap">
           <button id="pingServer" type="button">Ping server</button>
           <button id="traceServer" type="button">Trace route</button>
           <button id="graphicsCheck" type="button">Graphics check</button>
+          <button id="clearData" type="button">Clear game data</button>
         </div>
         <pre id="diagOutput">Results appear here.</pre>
         <p id="proxyWarning" class="warning"></p>
-      </section>
-
-      <p id="status" class="status" role="status"></p>
+      </details>
 
       <footer>
-        <span>Ctrl+L home</span>
+        <span>Ctrl+L launcher</span>
         <span>Alt+Left back</span>
         <span>Ctrl+R reload</span>
         <span>F11 fullscreen</span>
