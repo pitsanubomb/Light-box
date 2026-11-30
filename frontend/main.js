@@ -31,6 +31,7 @@ let botStartedAt = null;
 let lastTelemetryAt = null;
 let setupDone = false;
 let autoStarted = false;
+let staleShown = false;
 let step = 'unknown';
 
 function setStatus(text) {
@@ -61,9 +62,14 @@ function updateDetails() {
   }
   if (stale) {
     detailError.textContent = 'No game update for 10 seconds. Bot may be stalled.';
-    setStatus('Bot running, but no game update. Check the game window.');
+    if (!staleShown) {
+      staleShown = true;
+      setStatus('Bot running, but no game update. Showing game window.');
+      invoke('show_bot').catch(() => {});
+    }
   } else {
     detailError.textContent = '';
+    staleShown = false;
   }
 }
 
@@ -219,7 +225,15 @@ el('smartStop').addEventListener('click', () => smartAction('stopQuest'));
 el('smartRecommend').addEventListener('click', () => smartAction('recommend'));
 el('smartLevel').addEventListener('click', () => smartAction('levelUp'));
 el('smartSell').addEventListener('click', () => smartAction('sell'));
-el('apiProbe').addEventListener('click', () => smartAction('probe'));
+el('apiProbe').addEventListener('click', () => {
+  smartOutput.textContent = 'Waiting for probe...';
+  smartAction('probe');
+  setTimeout(() => {
+    if (smartOutput.textContent === 'Waiting for probe...') {
+      smartOutput.textContent = 'No probe result. Tauri IPC is blocked for the game window.';
+    }
+  }, 2500);
+});
 el('smartFind').addEventListener('click', () => smartAction('find', smartItem.value.trim()));
 el('clearData').addEventListener('click', async () => {
   try { await invoke('clear_game_data'); setStatus('Game data cleared.'); } catch (error) { setStatus(String(error)); }

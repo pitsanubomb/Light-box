@@ -31,9 +31,12 @@ const DEFAULT_PRESETS: &str = r#"[
 
 const BOT_SCRIPT: &str = r#"(function () {
   function emit(name, payload) {
-    if (window.__TAURI__ && window.__TAURI__.event) {
-      window.__TAURI__.event.emit(name, payload);
-    }
+    try {
+      if (window.__TAURI__ && window.__TAURI__.event) {
+        var p = window.__TAURI__.event.emit(name, payload);
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) {}
   }
   function text(id) {
     var el = document.getElementById(id);
@@ -133,7 +136,12 @@ const BOT_SCRIPT: &str = r#"(function () {
 
 const SMART_SCRIPT: &str = r#"(function () {
   function emit(name, payload) {
-    if (window.__TAURI__ && window.__TAURI__.event) window.__TAURI__.event.emit(name, payload);
+    try {
+      if (window.__TAURI__ && window.__TAURI__.event) {
+        var p = window.__TAURI__.event.emit(name, payload);
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) {}
   }
   function status(text) { emit('ncs-status', String(text)); }
   function game() { return window.NC && window.NC.game; }
@@ -291,6 +299,7 @@ const SMART_SCRIPT: &str = r#"(function () {
         CharSel: !!(window.NC && NC.CharSel),
         inGame: !!p
       }));
+      emit('ncs-status', 'IPC test OK');
     },
     saveSetup: function () {
       var g = game(), p = g && g.player;
