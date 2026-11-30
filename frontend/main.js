@@ -200,7 +200,49 @@ const mapSearch = document.getElementById('mapSearch');
 const mapList = document.getElementById('mapList');
 const mapCount = document.getElementById('mapCount');
 
+const botDetails = document.getElementById('botDetails');
+const detailName = document.getElementById('detailName');
+const detailLevel = document.getElementById('detailLevel');
+const detailHp = document.getElementById('detailHp');
+const detailSp = document.getElementById('detailSp');
+const detailZone = document.getElementById('detailZone');
+const detailClock = document.getElementById('detailClock');
+const detailElapsed = document.getElementById('detailElapsed');
+const detailUpdate = document.getElementById('detailUpdate');
+const detailError = document.getElementById('detailError');
+
 let botMaps = [];
+let botRunning = false;
+let botStartedAt = null;
+let lastTelemetryAt = null;
+
+function formatElapsed() {
+  if (!botStartedAt) return '0s';
+  const seconds = Math.max(0, Math.floor((Date.now() - botStartedAt) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}m ${seconds % 60}s`;
+}
+
+function updateBotView() {
+  botDetails.hidden = !botRunning;
+  detailElapsed.textContent = formatElapsed();
+
+  const stale = botRunning && (!lastTelemetryAt || Date.now() - lastTelemetryAt > 10000);
+  if (!botRunning) {
+    botStatus.textContent = '';
+    detailError.textContent = '';
+  } else if (stale) {
+    botStatus.textContent = 'Bot running, but no game update for 10 seconds. Possible stall.';
+    detailError.textContent = 'No telemetry received recently.';
+  } else {
+    botStatus.textContent = 'Bot running hidden. Live details below.';
+    detailError.textContent = '';
+  }
+  detailUpdate.textContent = lastTelemetryAt
+    ? new Date(lastTelemetryAt).toLocaleTimeString()
+    : '-';
+}
 
 function botGameUrl(raw) {
   const normalized = normalizeUrl(raw || presets[0].url);
@@ -244,10 +286,16 @@ function renderMaps() {
 
 async function refreshBotStatus() {
   try {
-    const running = await invoke('bot_status');
-    botStatus.textContent = running ? 'Bot running hidden. Use Stop bot or Ctrl+L to return home.' : '';
+    botRunning = await invoke('bot_status');
+    if (botRunning && !botStartedAt) botStartedAt = Date.now();
+    if (!botRunning) {
+      botStartedAt = null;
+      lastTelemetryAt = null;
+    }
+    updateBotView();
   } catch {
-    botStatus.textContent = '';
+    botRunning = false;
+    updateBotView();
   }
 }
 
@@ -264,7 +312,10 @@ document.getElementById('startBot').addEventListener('click', async () => {
   botStatus.textContent = 'Starting hidden bot...';
   try {
     await invoke('start_bot', { url });
-    botStatus.textContent = 'Bot running hidden.';
+    botRunning = true;
+    botStartedAt = Date.now();
+    lastTelemetryAt = null;
+    updateBotView();
   } catch (error) {
     botStatus.textContent = String(error);
   }
@@ -273,7 +324,10 @@ document.getElementById('startBot').addEventListener('click', async () => {
 document.getElementById('stopBot').addEventListener('click', async () => {
   try {
     await invoke('stop_bot');
-    botStatus.textContent = 'Bot stopped.';
+    botRunning = false;
+    botStartedAt = null;
+    lastTelemetryAt = null;
+    updateBotView();
   } catch (error) {
     botStatus.textContent = String(error);
   }
@@ -283,6 +337,24 @@ document.getElementById('rescanMaps').addEventListener('click', async () => {
   try {
     await invoke('rescan_maps');
     botStatus.textContent = 'Rescanning map data...';
+  } catch (error) {
+    botStatus.textContent = String(error);
+  }
+});
+
+document.getElementById('showBot').addEventListener('click', async () => {
+  try {
+    await invoke('show_bot');
+    botStatus.textContent = 'Game window shown. Click Hide to return to hidden mode.';
+  } catch (error) {
+    botStatus.textContent = String(error);
+  }
+});
+
+document.getElementById('hideBot').addEventListener('click', async () => {
+  try {
+    await invoke('hide_bot');
+    updateBotView();
   } catch (error) {
     botStatus.textContent = String(error);
   }
@@ -312,7 +384,26 @@ if (!core) {
       botStatus.textContent = 'Map data could not be read.';
     }
   });
+  window.__TAURI__.event.listen('bot-telemetry', (event) => {
+    try {
+      const data = JSON.parse(event.payload);
+      detailName.textContent = data.name || '-';
+      detailLevel.textContent = data.level ? `Base ${data.level}` : '-';
+      detailHp.textContent = data.hp || '-';
+      detailSp.textContent = data.sp || '-';
+      detailZone.textContent = data.zone || '-';
+      detailClock.textContent = data.clock || '-';
+      lastTelemetryAt = Date.now();
+      updateBotView();
+    } catch {
+      detailError.textContent = 'Telemetry could not be read.';
+    }
+  });
   refreshBotStatus();
+  setInterval(refreshBotStatus, 2000);
+  setInterval(() => {
+    if (botRunning) updateBotView();
+  }, 1000);
   invoke('proxy_warning')
     .then((warning) => {
       if (warning) proxyWarning.textContent = warning;

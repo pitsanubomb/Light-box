@@ -29,9 +29,17 @@ const DEFAULT_PRESETS: &str = r#"[
   { "name": "CrazyGames", "url": "https://www.crazygames.com" }
 ]"#;
 
-const MAP_SCRIPT: &str = r#"(function () {
-  function send() {
-    if (!window.__TAURI__ || !window.__TAURI__.event) return false;
+const BOT_SCRIPT: &str = r#"(function () {
+  function emit(name, payload) {
+    if (window.__TAURI__ && window.__TAURI__.event) {
+      window.__TAURI__.event.emit(name, payload);
+    }
+  }
+  function text(id) {
+    var el = document.getElementById(id);
+    return el ? String(el.textContent || '').trim() : '';
+  }
+  function sendMaps() {
     if (!window.NC || !window.NC.MAPS) return false;
     try {
       var maps = Object.keys(window.NC.MAPS).map(function (id) {
@@ -46,18 +54,40 @@ const MAP_SCRIPT: &str = r#"(function () {
           note: String(note)
         };
       });
-      window.__TAURI__.event.emit('bot-map-data', JSON.stringify(maps));
+      emit('bot-map-data', JSON.stringify(maps));
       return true;
     } catch (e) {
       return false;
     }
   }
-  if (!send()) {
-    var timer = setInterval(function () {
-      if (send()) clearInterval(timer);
-    }, 1500);
-    setTimeout(function () { clearInterval(timer); }, 120000);
+  function sendTelemetry() {
+    try {
+      var world = window.NC && window.NC.game && window.NC.game.world;
+      emit('bot-telemetry', JSON.stringify({
+        name: text('cname'),
+        level: text('clv'),
+        jobLevel: text('cjlv'),
+        hp: text('hptext'),
+        sp: text('sptext'),
+        zone: text('zonelbl'),
+        clock: text('time'),
+        mapId: world && (world.id || world.name) ? String(world.id || world.name) : ''
+      }));
+    } catch (e) {}
   }
+  var mapsSent = false;
+  var telemetryTimer = null;
+  function tick() {
+    if (!window.__TAURI__ || !window.__TAURI__.event) return;
+    if (!mapsSent) mapsSent = sendMaps();
+    if (!telemetryTimer && document.getElementById('time')) {
+      telemetryTimer = setInterval(sendTelemetry, 2000);
+      sendTelemetry();
+    }
+  }
+  tick();
+  var boot = setInterval(tick, 1000);
+  setTimeout(function () { clearInterval(boot); }, 180000);
 })();"#;
 
 static HOME_URL: OnceLock<String> = OnceLock::new();
@@ -341,7 +371,7 @@ async fn start_bot(app: AppHandle, url: String) -> Result<(), String> {
         .focused(false)
         .skip_taskbar(true)
         .data_directory(data_dir)
-        .initialization_script(MAP_SCRIPT)
+        .initialization_script(BOT_SCRIPT)
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -366,7 +396,24 @@ fn rescan_maps(app: AppHandle) -> Result<(), String> {
     let window = app
         .get_webview_window("bot")
         .ok_or_else(|| "Bot is not running".to_string())?;
-    window.eval(MAP_SCRIPT).map_err(|e| e.to_string())
+    window.eval(BOT_SCRIPT).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn show_bot(app: AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window("bot")
+        .ok_or_else(|| "Bot is not running".to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    window.set_focus().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn hide_bot(app: AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window("bot")
+        .ok_or_else(|| "Bot is not running".to_string())?;
+    window.hide().map_err(|e| e.to_string())
 }
 
 fn shortcuts_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -429,9 +476,16 @@ fn main() {
             window.set_menu(menu)?;
 
             let handle = app.handle().clone();
+            let telemetry_handle = handle.clone();
             app.listen("bot-map-data", move |event: Event| {
-                if let Some(main) = handle.get_webview_window("main") {
+                if let Some(main) = telemetry_handle.get_webview_window("main") {
                     let _ = main.emit("bot-maps", event.payload());
+                }
+            });
+
+            app.listen("bot-telemetry", move |event: Event| {
+                if let Some(main) = handle.get_webview_window("main") {
+                    let _ = main.emit("bot-telemetry", event.payload());
                 }
             });
 
@@ -460,7 +514,9 @@ fn main() {
             start_bot,
             stop_bot,
             bot_status,
-            rescan_maps
+            rescan_maps,
+            show_bot,
+            hide_bot
         ])
         .run(tauri::generate_context!())
         .expect("error while running Light Box");

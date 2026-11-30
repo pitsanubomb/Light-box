@@ -168,6 +168,35 @@ button.primary:hover {
   margin-top: 12px;
 }
 
+.bot-details {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #2b3444;
+  border-radius: 8px;
+  background: #171c26;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.detail-grid span {
+  display: block;
+  color: #708198;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.detail-grid b {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  word-break: break-word;
+}
+
 .map-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

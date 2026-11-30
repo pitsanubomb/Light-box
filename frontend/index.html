@@ -62,6 +62,24 @@
         </div>
         <p id="botStatus" class="status"></p>
 
+        <div id="botDetails" class="bot-details" hidden>
+          <div class="detail-grid">
+            <div><span>Character</span><b id="detailName">-</b></div>
+            <div><span>Level</span><b id="detailLevel">-</b></div>
+            <div><span>HP</span><b id="detailHp">-</b></div>
+            <div><span>SP</span><b id="detailSp">-</b></div>
+            <div><span>Zone</span><b id="detailZone">-</b></div>
+            <div><span>Game clock</span><b id="detailClock">-</b></div>
+            <div><span>Running</span><b id="detailElapsed">0s</b></div>
+            <div><span>Last update</span><b id="detailUpdate">-</b></div>
+          </div>
+          <p id="detailError" class="warning"></p>
+          <div class="row wrap bot-buttons">
+            <button id="showBot" type="button">Show game window</button>
+            <button id="hideBot" type="button">Hide game window</button>
+          </div>
+        </div>
+
         <div class="section-head">
           <h2>Map finder</h2>
         </div>
