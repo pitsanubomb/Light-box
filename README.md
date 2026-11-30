@@ -2,6 +2,14 @@
 
 Light Box is a lightweight Windows desktop browser for web games. It uses Tauri v2 and the system WebView2 (Chromium) runtime, so it stays small and starts fast.
 
+## Download
+
+The Windows installer is committed in `releases/`:
+
+`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.0_x64-setup.exe`
+
+Verify the download with `releases/Light-Box_0.1.0_x64-setup.exe.sha256`. The file contains the SHA256 hash and the installer name. Use `certutil -hashfile Light-Box_0.1.0_x64-setup.exe SHA256` in PowerShell to compare.
+
 ## Requirements
 
 - Windows with the WebView2 runtime installed
