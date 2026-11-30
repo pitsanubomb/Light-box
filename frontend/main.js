@@ -141,6 +141,55 @@ document.getElementById('openPresets').addEventListener('click', async () => {
   }
 });
 
+const diagOutput = document.getElementById('diagOutput');
+const proxyWarning = document.getElementById('proxyWarning');
+
+async function runDiagnostic(command, label) {
+  diagOutput.textContent = `${label}...`;
+  try {
+    diagOutput.textContent = await invoke(command);
+  } catch (error) {
+    diagOutput.textContent = String(error);
+  }
+}
+
+function graphicsCheck() {
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+  if (!gl) {
+    return 'WebGL unavailable. The game may fail or render slowly.';
+  }
+
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = debug
+    ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
+    : gl.getParameter(gl.RENDERER);
+  const vendor = debug
+    ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL)
+    : gl.getParameter(gl.VENDOR);
+  const software = /swiftshader|basic render|software|llvmpipe/i.test(renderer || '');
+
+  return [
+    `Renderer: ${renderer}`,
+    `Vendor: ${vendor}`,
+    `Device pixel ratio: ${window.devicePixelRatio}`,
+    `Screen: ${window.screen.width}x${window.screen.height}`,
+    `Software rendering: ${software ? 'YES - expect lag' : 'No'}`,
+  ].join('\n');
+}
+
+document.getElementById('pingServer').addEventListener('click', () => {
+  runDiagnostic('ping_host', 'Pinging Night Camp server, 20 packets');
+});
+
+document.getElementById('traceServer').addEventListener('click', () => {
+  runDiagnostic('trace_host', 'Tracing route');
+});
+
+document.getElementById('graphicsCheck').addEventListener('click', () => {
+  diagOutput.textContent = graphicsCheck();
+});
+
 autoFullscreen.addEventListener('change', () => {
   localStorage.setItem('autoFullscreen', String(autoFullscreen.checked));
 });
@@ -150,4 +199,9 @@ if (!core) {
 } else {
   autoFullscreen.checked = localStorage.getItem('autoFullscreen') !== 'false';
   loadPresets();
+  invoke('proxy_warning')
+    .then((warning) => {
+      if (warning) proxyWarning.textContent = warning;
+    })
+    .catch(() => {});
 }

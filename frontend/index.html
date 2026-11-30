@@ -38,6 +38,20 @@
         <div id="presetList" class="presets"></div>
       </section>
 
+      <section class="diagnostics">
+        <div class="section-head">
+          <h2>Network check</h2>
+          <span class="muted">Night Camp server</span>
+        </div>
+        <div class="row wrap">
+          <button id="pingServer" type="button">Ping server</button>
+          <button id="traceServer" type="button">Trace route</button>
+          <button id="graphicsCheck" type="button">Graphics check</button>
+        </div>
+        <pre id="diagOutput">Results appear here.</pre>
+        <p id="proxyWarning" class="warning"></p>
+      </section>
+
       <p id="status" class="status" role="status"></p>
 
       <footer>

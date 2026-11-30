@@ -143,6 +143,40 @@ button.primary:hover {
   line-height: 1;
 }
 
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+.muted {
+  color: #708198;
+  font-size: 12px;
+}
+
+.diagnostics {
+  margin-top: 28px;
+}
+
+pre {
+  margin: 12px 0 0;
+  padding: 12px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid #2b3444;
+  border-radius: 8px;
+  background: #10131a;
+  color: #b8c6da;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.warning {
+  margin: 10px 0 0;
+  color: #ffb86b;
+  font-size: 12px;
+}
+
 .status {
   min-height: 20px;
   margin: 20px 0 8px;

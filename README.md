@@ -6,21 +6,21 @@ Light Box is a lightweight Windows browser for web games. It uses Tauri v2 and t
 
 Download the Windows installer from this repository:
 
-`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.0_x64-setup.exe`
+`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.1_x64-setup.exe`
 
 The file is about 1 MB. WebView2 is already present on most Windows systems. If it is missing, the installer downloads it.
 
-Verify the file with the checksum in `releases/Light-Box_0.1.0_x64-setup.exe.sha256`:
+Verify the file with the checksum in `releases/Light-Box_0.1.1_x64-setup.exe.sha256`:
 
 ```powershell
-certutil -hashfile Light-Box_0.1.0_x64-setup.exe SHA256
+certutil -hashfile Light-Box_0.1.1_x64-setup.exe SHA256
 ```
 
 Compare the output with the hash in the `.sha256` file.
 
 ## How to install
 
-1. Download `Light-Box_0.1.0_x64-setup.exe`.
+1. Download `Light-Box_0.1.1_x64-setup.exe`.
 2. Double-click the file.
 3. Follow the installer prompts.
 4. Open Light Box from the Start menu.
@@ -71,6 +71,23 @@ npm run tauri build
 ```
 
 The installer is written to `src-tauri/target/release/bundle/nsis/`. Copy it into `releases/` when making a new version.
+
+## Night Camp low-lag profile
+
+Light Box includes a Night Camp preset. It opens the game directly and skips the redirect page.
+
+The window uses WebView2 flags that keep the game loop running when the window loses focus, ignore the GPU blocklist, and enable GPU rasterization. WebView2 default feature flags are kept. These flags cannot shorten the network path to the game server. They remove client-side stutter that can inflate the in-game ping readout.
+
+The launcher has a Network check panel:
+
+- Ping server sends 20 packets to the game host and shows loss and latency.
+- Trace route shows the path to the game host.
+- Graphics check reports the WebGL renderer. SwiftShader or Microsoft Basic Render Driver means software rendering, which causes lag.
+- A proxy warning appears if proxy environment variables are set.
+
+If ping stays above 100 ms while the ping test is low and graphics are hardware-accelerated, the delay is on the server path. Use Ethernet or 5 GHz Wi-Fi, close downloads, enable router SQM or QoS, and try a nearer server region if the game offers one.
+
+If the game moves to a new path after a patch, edit the Night Camp preset URL. The URL follows the format shown in `presets.json`.
 
 ## Performance notes
 

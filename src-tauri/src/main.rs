@@ -6,10 +6,18 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     AppHandle, Manager, WebviewWindow,
 };
+use tauri::async_runtime::spawn_blocking;
 use tauri_plugin_global_shortcut::{Builder as ShortcutBuilder, GlobalShortcutExt, ShortcutState};
 use url::Url;
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+const NIGHTCAMP_URL: &str = "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key";
+const NIGHTCAMP_HOST: &str = "d3r3u4zj8ommjo.cloudfront.net";
+
 const DEFAULT_PRESETS: &str = r#"[
+  { "name": "Night Camp", "url": "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key" },
   { "name": "Poki", "url": "https://poki.com" },
   { "name": "CrazyGames", "url": "https://www.crazygames.com" }
 ]"#;
@@ -128,11 +136,105 @@ fn clear_game_data(window: WebviewWindow) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+async fn run_process(program: &str, args: Vec<String>) -> Result<String, String> {
+    let program = program.to_string();
+    let result = spawn_blocking(move || {
+        let mut command = Command::new(&program);
+        command.args(&args);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000);
+        let output = command.output().map_err(|e| e.to_string())?;
+        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        Ok::<String, String>(if stdout.trim().is_empty() { stderr } else { stdout })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    result
+}
+
+#[tauri::command]
+async fn ping_host() -> Result<String, String> {
+    run_process("ping", vec!["-n".into(), "20".into(), NIGHTCAMP_HOST.into()]).await
+}
+
+#[tauri::command]
+async fn trace_host() -> Result<String, String> {
+    run_process(
+        "tracert",
+        vec![
+            "-d".into(),
+            "-h".into(),
+            "15".into(),
+            "-w".into(),
+            "500".into(),
+            NIGHTCAMP_HOST.into(),
+        ],
+    )
+    .await
+}
+
+#[tauri::command]
+fn proxy_warning() -> String {
+    let keys = [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+    ];
+    let mut found = Vec::new();
+    for key in keys {
+        if let Ok(value) = std::env::var(key) {
+            if !value.trim().is_empty() {
+                found.push(format!("{key}={value}"));
+            }
+        }
+    }
+    if found.is_empty() {
+        String::new()
+    } else {
+        format!("Proxy variables set: {}", found.join(", "))
+    }
+}
+
 #[tauri::command]
 fn read_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
     let path = ensure_presets_file(&app)?;
-    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| e.to_string())
+    let text = fs::read_to_string(path.clone()).map_err(|e| e.to_string())?;
+    let mut presets: Vec<Preset> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+
+    let mut changed = false;
+    let mut found = false;
+    for preset in &mut presets {
+        let is_nightcamp = preset.name.to_lowercase().contains("nightcamp")
+            || preset.url.contains("nightcamp.app");
+        if is_nightcamp {
+            found = true;
+            if preset.url != NIGHTCAMP_URL {
+                preset.name = "Night Camp".to_string();
+                preset.url = NIGHTCAMP_URL.to_string();
+                changed = true;
+            }
+            break;
+        }
+    }
+
+    if !found {
+        presets.push(Preset {
+            name: "Night Camp".to_string(),
+            url: NIGHTCAMP_URL.to_string(),
+        });
+        changed = true;
+    }
+
+    if changed {
+        let updated = serde_json::to_string_pretty(&presets).map_err(|e| e.to_string())?;
+        fs::write(path, updated).map_err(|e| e.to_string())?;
+    }
+
+    Ok(presets)
 }
 
 #[tauri::command]
@@ -232,7 +334,10 @@ fn main() {
             read_presets,
             write_presets,
             open_presets_file,
-            presets_location
+            presets_location,
+            ping_host,
+            trace_host,
+            proxy_warning
         ])
         .run(tauri::generate_context!())
         .expect("error while running Light Box");
