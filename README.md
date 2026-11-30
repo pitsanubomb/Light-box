@@ -6,21 +6,21 @@ Light Box is a lightweight Windows browser for web games. It uses Tauri v2 and t
 
 Download the Windows installer from this repository:
 
-`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.1_x64-setup.exe`
+`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.2_x64-setup.exe`
 
 The file is about 1 MB. WebView2 is already present on most Windows systems. If it is missing, the installer downloads it.
 
-Verify the file with the checksum in `releases/Light-Box_0.1.1_x64-setup.exe.sha256`:
+Verify the file with the checksum in `releases/Light-Box_0.1.2_x64-setup.exe.sha256`:
 
 ```powershell
-certutil -hashfile Light-Box_0.1.1_x64-setup.exe SHA256
+certutil -hashfile Light-Box_0.1.2_x64-setup.exe SHA256
 ```
 
 Compare the output with the hash in the `.sha256` file.
 
 ## How to install
 
-1. Download `Light-Box_0.1.1_x64-setup.exe`.
+1. Download `Light-Box_0.1.2_x64-setup.exe`.
 2. Double-click the file.
 3. Follow the installer prompts.
 4. Open Light Box from the Start menu.
@@ -74,9 +74,15 @@ The installer is written to `src-tauri/target/release/bundle/nsis/`. Copy it int
 
 ## Night Camp low-lag profile
 
-Light Box includes a Night Camp preset. It opens the game directly and skips the redirect page.
+Light Box includes three Night Camp presets:
 
-The window uses WebView2 flags that keep the game loop running when the window loses focus, ignore the GPU blocklist, and enable GPU rasterization. WebView2 default feature flags are kept. These flags cannot shorten the network path to the game server. They remove client-side stutter that can inflate the in-game ping readout.
+- **Night Camp Low** opens the game with `?gl=0`, the old 2D canvas renderer. This is the lightest option.
+- **Night Camp Balanced** keeps WebGL but disables extra GL layers, rigs, crash checks, the intro film, and background run.
+- **Night Camp** opens the normal game.
+
+Try Low first. On an integrated GPU, it can greatly reduce frame stutter. If the visuals are too plain, try Balanced.
+
+The window uses WebView2 flags that keep the game loop running when the window loses focus, ignore the GPU blocklist, enable GPU rasterization, and force a 1x device scale factor. WebView2 default feature flags are kept. These flags cannot shorten the network path to the game server. They remove client-side stutter that can inflate the in-game ping readout.
 
 The launcher has a Network check panel:
 

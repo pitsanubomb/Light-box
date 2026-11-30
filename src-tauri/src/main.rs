@@ -14,9 +14,13 @@ use url::Url;
 use std::os::windows::process::CommandExt;
 
 const NIGHTCAMP_URL: &str = "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key";
+const NIGHTCAMP_LOW_URL: &str = "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gl=0&intro=0&bgrun=0";
+const NIGHTCAMP_BALANCED_URL: &str = "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gllayers=0&glrig=0&crash=0&glflags=0&intro=0";
 const NIGHTCAMP_HOST: &str = "d3r3u4zj8ommjo.cloudfront.net";
 
 const DEFAULT_PRESETS: &str = r#"[
+  { "name": "Night Camp Low", "url": "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gl=0&intro=0&bgrun=0" },
+  { "name": "Night Camp Balanced", "url": "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gllayers=0&glrig=0&crash=0&glflags=0&intro=0" },
   { "name": "Night Camp", "url": "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key" },
   { "name": "Poki", "url": "https://poki.com" },
   { "name": "CrazyGames", "url": "https://www.crazygames.com" }
@@ -205,31 +209,35 @@ fn read_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
     let text = fs::read_to_string(path.clone()).map_err(|e| e.to_string())?;
     let mut presets: Vec<Preset> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
 
-    let mut changed = false;
-    let mut found = false;
-    for preset in &mut presets {
-        let is_nightcamp = preset.name.to_lowercase().contains("nightcamp")
-            || preset.url.contains("nightcamp.app");
-        if is_nightcamp {
-            found = true;
-            if preset.url != NIGHTCAMP_URL {
-                preset.name = "Night Camp".to_string();
-                preset.url = NIGHTCAMP_URL.to_string();
-                changed = true;
-            }
-            break;
-        }
-    }
+    let before = serde_json::to_string(&presets).map_err(|e| e.to_string())?;
 
-    if !found {
-        presets.push(Preset {
+    let mut kept: Vec<Preset> = presets
+        .into_iter()
+        .filter(|preset| {
+            !(preset.name.to_lowercase().contains("nightcamp")
+                || preset.url.contains("nightcamp.app"))
+        })
+        .collect();
+
+    let mut canonical = vec![
+        Preset {
+            name: "Night Camp Low".to_string(),
+            url: NIGHTCAMP_LOW_URL.to_string(),
+        },
+        Preset {
+            name: "Night Camp Balanced".to_string(),
+            url: NIGHTCAMP_BALANCED_URL.to_string(),
+        },
+        Preset {
             name: "Night Camp".to_string(),
             url: NIGHTCAMP_URL.to_string(),
-        });
-        changed = true;
-    }
+        },
+    ];
+    canonical.append(&mut kept);
+    presets = canonical;
 
-    if changed {
+    let after = serde_json::to_string(&presets).map_err(|e| e.to_string())?;
+    if before != after {
         let updated = serde_json::to_string_pretty(&presets).map_err(|e| e.to_string())?;
         fs::write(path, updated).map_err(|e| e.to_string())?;
     }
