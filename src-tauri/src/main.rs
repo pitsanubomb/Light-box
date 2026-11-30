@@ -1,0 +1,243 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
+
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    AppHandle, Manager, WebviewWindow,
+};
+use tauri_plugin_global_shortcut::{Builder as ShortcutBuilder, ShortcutState};
+use url::Url;
+
+const DEFAULT_PRESETS: &str = r#"[
+  { "name": "Poki", "url": "https://poki.com" },
+  { "name": "CrazyGames", "url": "https://www.crazygames.com" }
+]"#;
+
+static HOME_URL: OnceLock<String> = OnceLock::new();
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct Preset {
+    name: String,
+    url: String,
+}
+
+fn presets_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("presets.json"))
+}
+
+fn ensure_presets_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let path = presets_path(app)?;
+    if !path.exists() {
+        fs::write(&path, DEFAULT_PRESETS).map_err(|e| e.to_string())?;
+    }
+    Ok(path)
+}
+
+fn home_url() -> String {
+    HOME_URL
+        .get()
+        .cloned()
+        .unwrap_or_else(|| "http://tauri.localhost/".to_string())
+}
+
+fn navigate_home(window: &WebviewWindow) {
+    let target = home_url();
+    let _ = window.eval(&format!("window.location.href = {target:?}"));
+}
+
+fn navigate_back(window: &WebviewWindow) {
+    let _ = window.eval("window.history.back()");
+}
+
+fn navigate_reload(window: &WebviewWindow) {
+    let _ = window.eval("window.location.reload()");
+}
+
+fn toggle_fullscreen(window: &WebviewWindow) {
+    if let Ok(current) = window.is_fullscreen() {
+        let _ = window.set_fullscreen(!current);
+    }
+}
+
+fn handle_action(app: &AppHandle, action: &str) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+
+    match action {
+        "home" => navigate_home(&window),
+        "back" => navigate_back(&window),
+        "reload" => navigate_reload(&window),
+        "fullscreen" => toggle_fullscreen(&window),
+        "clear" => {
+            let _ = window.clear_all_browsing_data();
+        }
+        "presets" => {
+            let _ = open_presets_file(app.clone());
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+fn open_url(window: WebviewWindow, url: String) -> Result<(), String> {
+    let parsed = Url::parse(url.trim()).map_err(|e| e.to_string())?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        _ => return Err("Only http and https URLs are allowed".to_string()),
+    }
+    window.navigate(parsed).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn go_home(window: WebviewWindow) -> Result<(), String> {
+    navigate_home(&window);
+    Ok(())
+}
+
+#[tauri::command]
+fn go_back(window: WebviewWindow) -> Result<(), String> {
+    navigate_back(&window);
+    Ok(())
+}
+
+#[tauri::command]
+fn reload_page(window: WebviewWindow) -> Result<(), String> {
+    navigate_reload(&window);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_fullscreen(window: WebviewWindow, value: bool) -> Result<(), String> {
+    window.set_fullscreen(value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn toggle_window_fullscreen(window: WebviewWindow) -> Result<(), String> {
+    toggle_fullscreen(&window);
+    Ok(())
+}
+
+#[tauri::command]
+fn clear_game_data(window: WebviewWindow) -> Result<(), String> {
+    window
+        .clear_all_browsing_data()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn read_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
+    let path = ensure_presets_file(&app)?;
+    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_presets(app: AppHandle, presets: Vec<Preset>) -> Result<(), String> {
+    let path = presets_path(&app)?;
+    let text = serde_json::to_string_pretty(&presets).map_err(|e| e.to_string())?;
+    fs::write(path, text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_presets_file(app: AppHandle) -> Result<(), String> {
+    let path = ensure_presets_file(&app)?;
+    Command::new("notepad")
+        .arg(path)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn presets_location(app: AppHandle) -> Result<String, String> {
+    Ok(ensure_presets_file(&app)?.to_string_lossy().into_owned())
+}
+
+fn shortcuts_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    ShortcutBuilder::<tauri::Wry>::new()
+        .with_shortcut("Ctrl+L")
+        .expect("register Ctrl+L")
+        .with_shortcut("Alt+Left")
+        .expect("register Alt+Left")
+        .with_shortcut("Ctrl+R")
+        .expect("register Ctrl+R")
+        .with_shortcut("F11")
+        .expect("register F11")
+        .with_handler(|app, shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let key = shortcut.to_string().to_lowercase().replace(' ', "");
+            let action = match key.as_str() {
+                "ctrl+l" => "home",
+                "alt+left" => "back",
+                "ctrl+r" => "reload",
+                "f11" => "fullscreen",
+                _ => return,
+            };
+            handle_action(app, action);
+        })
+        .build()
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(shortcuts_plugin())
+        .setup(|app| {
+            let window = app
+                .get_webview_window("main")
+                .expect("main window is configured");
+
+            if let Ok(url) = window.url() {
+                let _ = HOME_URL.set(url.to_string());
+            }
+
+            let home = MenuItem::with_id(app, "home", "Home (Ctrl+L)", true, None::<&str>)?;
+            let back = MenuItem::with_id(app, "back", "Back (Alt+Left)", true, None::<&str>)?;
+            let reload = MenuItem::with_id(app, "reload", "Reload (Ctrl+R)", true, None::<&str>)?;
+            let fullscreen = MenuItem::with_id(app, "fullscreen", "Fullscreen (F11)", true, None::<&str>)?;
+            let presets = MenuItem::with_id(app, "presets", "Edit presets file", true, None::<&str>)?;
+            let clear = MenuItem::with_id(app, "clear", "Clear game data", true, None::<&str>)?;
+
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &home,
+                    &back,
+                    &reload,
+                    &fullscreen,
+                    &PredefinedMenuItem::separator(app)?,
+                    &presets,
+                    &clear,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::quit(app, None)?,
+                ],
+            )?;
+
+            window.set_menu(menu)?;
+            Ok(())
+        })
+        .on_menu_event(|app, event| {
+            let action = event.id().as_ref();
+            handle_action(app, action);
+        })
+        .invoke_handler(tauri::generate_handler![
+            open_url,
+            go_home,
+            go_back,
+            reload_page,
+            set_fullscreen,
+            toggle_window_fullscreen,
+            clear_game_data,
+            read_presets,
+            write_presets,
+            open_presets_file,
+            presets_location
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Light Box");
+}

@@ -1,0 +1,1 @@
+{"default-capability":{"identifier":"default-capability","description":"Permissions for the main game window","local":true,"windows":["main"],"permissions":["core:default"]}}

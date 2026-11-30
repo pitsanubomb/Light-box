@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Light Box</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Light Box</h1>
+        <p>Open a web game. One window. Low memory.</p>
+      </header>
+
+      <form id="urlForm" autocomplete="off">
+        <label for="url">Game URL</label>
+        <div class="row">
+          <input id="url" type="text" placeholder="poki.com or https://site/game" />
+          <button type="submit" class="primary">Play</button>
+        </div>
+      </form>
+
+      <section class="options">
+        <label class="check">
+          <input id="autoFullscreen" type="checkbox" checked />
+          Fullscreen on play
+        </label>
+        <button id="clearData" type="button">Clear game data</button>
+        <button id="openPresets" type="button">Edit presets file</button>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Presets</h2>
+          <button id="addPreset" type="button">Add preset</button>
+        </div>
+        <div id="presetList" class="presets"></div>
+      </section>
+
+      <p id="status" class="status" role="status"></p>
+
+      <footer>
+        <span>Ctrl+L home</span>
+        <span>Alt+Left back</span>
+        <span>Ctrl+R reload</span>
+        <span>F11 fullscreen</span>
+      </footer>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

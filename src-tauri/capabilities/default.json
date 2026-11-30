@@ -1,0 +1,6 @@
+{
+  "identifier": "default-capability",
+  "description": "Permissions for the main game window",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
