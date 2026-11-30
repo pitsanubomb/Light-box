@@ -4,7 +4,7 @@ use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    AppHandle, Manager, WebviewWindow,
+    AppHandle, LogicalSize, Manager, WebviewWindow,
 };
 use tauri::async_runtime::spawn_blocking;
 use tauri_plugin_global_shortcut::{Builder as ShortcutBuilder, GlobalShortcutExt, ShortcutState};
@@ -16,9 +16,11 @@ use std::os::windows::process::CommandExt;
 const NIGHTCAMP_URL: &str = "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key";
 const NIGHTCAMP_LOW_URL: &str = "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gl=0&intro=0&bgrun=0";
 const NIGHTCAMP_BALANCED_URL: &str = "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gllayers=0&glrig=0&crash=0&glflags=0&intro=0";
+const NIGHTCAMP_ULTRA_URL: &str = "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gl=0&intro=0&bgrun=0&crowd=0&meshrig=0&spine=0&spinehero=0&spineothers=0&petspine=0&maple=0&dmgfx=0&hitsfx=0&wpnhd=0&wcard=0&wmreal=0&mmreal=0&questauto=0&roadclear=0&stream=0";
 const NIGHTCAMP_HOST: &str = "d3r3u4zj8ommjo.cloudfront.net";
 
 const DEFAULT_PRESETS: &str = r#"[
+  { "name": "Night Camp Ultra", "url": "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gl=0&intro=0&bgrun=0&crowd=0&meshrig=0&spine=0&spinehero=0&spineothers=0&petspine=0&maple=0&dmgfx=0&hitsfx=0&wpnhd=0&wcard=0&wmreal=0&mmreal=0&questauto=0&roadclear=0&stream=0" },
   { "name": "Night Camp Low", "url": "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gl=0&intro=0&bgrun=0" },
   { "name": "Night Camp Balanced", "url": "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key&gllayers=0&glrig=0&crash=0&glflags=0&intro=0" },
   { "name": "Night Camp", "url": "https://play.nightcamp.app/game-20261129-1955/index.html?online=https://d3r3u4zj8ommjo.cloudfront.net&serverkey=nightcamp-local-key" },
@@ -56,6 +58,7 @@ fn home_url() -> String {
 }
 
 fn navigate_home(window: &WebviewWindow) {
+    let _ = window.set_size(LogicalSize::new(1280.0, 800.0));
     let target = home_url();
     let _ = window.eval(&format!("window.location.href = {target:?}"));
 }
@@ -120,6 +123,16 @@ fn go_back(window: WebviewWindow) -> Result<(), String> {
 fn reload_page(window: WebviewWindow) -> Result<(), String> {
     navigate_reload(&window);
     Ok(())
+}
+
+#[tauri::command]
+fn set_window_size(window: WebviewWindow, width: u32, height: u32) -> Result<(), String> {
+    if window.is_fullscreen().unwrap_or(false) {
+        window.set_fullscreen(false).map_err(|e| e.to_string())?;
+    }
+    window
+        .set_size(LogicalSize::new(width as f64, height as f64))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -220,6 +233,10 @@ fn read_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
         .collect();
 
     let mut canonical = vec![
+        Preset {
+            name: "Night Camp Ultra".to_string(),
+            url: NIGHTCAMP_ULTRA_URL.to_string(),
+        },
         Preset {
             name: "Night Camp Low".to_string(),
             url: NIGHTCAMP_LOW_URL.to_string(),
@@ -336,6 +353,7 @@ fn main() {
             go_home,
             go_back,
             reload_page,
+            set_window_size,
             set_fullscreen,
             toggle_window_fullscreen,
             clear_game_data,

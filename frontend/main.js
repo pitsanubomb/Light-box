@@ -6,6 +6,7 @@ const form = document.getElementById('urlForm');
 const presetList = document.getElementById('presetList');
 const statusText = document.getElementById('status');
 const autoFullscreen = document.getElementById('autoFullscreen');
+const smallWindow = document.getElementById('smallWindow');
 
 let presets = [];
 
@@ -34,6 +35,9 @@ async function play(raw) {
   }
 
   try {
+    if (smallWindow.checked) {
+      await invoke('set_window_size', { width: 1024, height: 640 });
+    }
     if (autoFullscreen.checked) {
       await invoke('set_fullscreen', { value: true });
     }
@@ -194,10 +198,15 @@ autoFullscreen.addEventListener('change', () => {
   localStorage.setItem('autoFullscreen', String(autoFullscreen.checked));
 });
 
+smallWindow.addEventListener('change', () => {
+  localStorage.setItem('smallWindow', String(smallWindow.checked));
+});
+
 if (!core) {
   setStatus('Tauri API not available. Run the app with npm run dev.');
 } else {
   autoFullscreen.checked = localStorage.getItem('autoFullscreen') !== 'false';
+  smallWindow.checked = localStorage.getItem('smallWindow') === 'true';
   loadPresets();
   invoke('proxy_warning')
     .then((warning) => {
