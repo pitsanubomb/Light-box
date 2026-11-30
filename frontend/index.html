@@ -42,6 +42,34 @@
         <div id="presetList" class="presets"></div>
       </section>
 
+      <section class="bot-section">
+        <div class="section-head">
+          <h2>Bot mode (hidden)</h2>
+          <span class="muted">Night Camp AUTO</span>
+        </div>
+        <p class="warn-text">
+          Warning: the game's built-in AUTO can break game rules and may get your account banned.
+          Light Box does not cheat and does not read your account. Use this only if allowed by the game.
+        </p>
+        <label class="check">
+          <input id="botAck" type="checkbox" />
+          I understand the risk and want hidden AUTO
+        </label>
+        <div class="row wrap bot-buttons">
+          <button id="startBot" type="button">Start bot</button>
+          <button id="stopBot" type="button">Stop bot</button>
+          <button id="rescanMaps" type="button">Rescan maps</button>
+        </div>
+        <p id="botStatus" class="status"></p>
+
+        <div class="section-head">
+          <h2>Map finder</h2>
+        </div>
+        <input id="mapSearch" type="text" placeholder="Search map name, area, or monster" />
+        <p id="mapCount" class="muted"></p>
+        <div id="mapList" class="map-list"></div>
+      </section>
+
       <section class="diagnostics">
         <div class="section-head">
           <h2>Network check</h2>

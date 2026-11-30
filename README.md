@@ -6,21 +6,21 @@ Light Box is a lightweight Windows browser for web games. It uses Tauri v2 and t
 
 Download the Windows installer from this repository:
 
-`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.3_x64-setup.exe`
+`https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.4_x64-setup.exe`
 
 The file is about 1 MB. WebView2 is already present on most Windows systems. If it is missing, the installer downloads it.
 
-Verify the file with the checksum in `releases/Light-Box_0.1.3_x64-setup.exe.sha256`:
+Verify the file with the checksum in `releases/Light-Box_0.1.4_x64-setup.exe.sha256`:
 
 ```powershell
-certutil -hashfile Light-Box_0.1.3_x64-setup.exe SHA256
+certutil -hashfile Light-Box_0.1.4_x64-setup.exe SHA256
 ```
 
 Compare the output with the hash in the `.sha256` file.
 
 ## How to install
 
-1. Download `Light-Box_0.1.3_x64-setup.exe`.
+1. Download `Light-Box_0.1.4_x64-setup.exe`.
 2. Double-click the file.
 3. Follow the installer prompts.
 4. Open Light Box from the Start menu.
@@ -97,6 +97,16 @@ The launcher has a Network check panel:
 If ping stays above 100 ms while the ping test is low and graphics are hardware-accelerated, the delay is on the server path. Use Ethernet or 5 GHz Wi-Fi, close downloads, enable router SQM or QoS, and try a nearer server region if the game offers one.
 
 If the game moves to a new path after a patch, edit the Night Camp preset URL. The URL follows the format shown in `presets.json`.
+
+## Bot mode and map finder
+
+Bot mode opens Night Camp in a hidden webview and leaves the launcher visible as a control panel. It uses the game's built-in AUTO features. It removes `bgrun=0` from the URL so the game keeps running while hidden.
+
+Warning: built-in AUTO may break game rules and can get an account banned. Light Box does not cheat, does not automate input, and does not read your account. You must tick the warning checkbox before starting. Use it only if allowed by the game.
+
+The control panel has Start bot, Stop bot, and Rescan maps. The Map finder reads public client data (`NC.MAPS`, `NC.AREAS`, `NC.MAP_NOTES`) from the hidden page. It shows map name, level band, area, section, and note. Search by map name, area, or monster. No account ID or credentials are used.
+
+If hidden windows throttle the game, stop the bot and use a visible low-graphics preset instead.
 
 ## Performance notes
 

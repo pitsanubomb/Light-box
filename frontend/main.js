@@ -194,6 +194,102 @@ document.getElementById('graphicsCheck').addEventListener('click', () => {
   diagOutput.textContent = graphicsCheck();
 });
 
+const botAck = document.getElementById('botAck');
+const botStatus = document.getElementById('botStatus');
+const mapSearch = document.getElementById('mapSearch');
+const mapList = document.getElementById('mapList');
+const mapCount = document.getElementById('mapCount');
+
+let botMaps = [];
+
+function botGameUrl(raw) {
+  const normalized = normalizeUrl(raw || presets[0].url);
+  if (!normalized) return null;
+  const parsed = new URL(normalized);
+  parsed.searchParams.delete('bgrun');
+  return parsed.href;
+}
+
+function renderMaps() {
+  const query = mapSearch.value.trim().toLowerCase();
+  const shown = botMaps.filter((map) => {
+    const hay = `${map.name} ${map.area} ${map.level} ${map.note}`.toLowerCase();
+    return !query || hay.includes(query);
+  });
+
+  mapCount.textContent = `${shown.length} of ${botMaps.length} maps`;
+  mapList.replaceChildren();
+
+  for (const map of shown) {
+    const card = document.createElement('div');
+    card.className = 'map-card';
+
+    const title = document.createElement('b');
+    title.textContent = map.name || map.id;
+
+    const detail = document.createElement('span');
+    const parts = [map.level, map.area ? `Area ${map.area}` : '', map.section ? `Sec ${map.section}` : ''].filter(Boolean);
+    detail.textContent = `${parts.join(' · ')}\n${map.note || ''}`;
+
+    card.append(title, detail);
+    mapList.append(card);
+  }
+
+  if (!shown.length) {
+    const empty = document.createElement('p');
+    empty.textContent = botMaps.length ? 'No map matches that search.' : 'Start the bot to load map data.';
+    mapList.append(empty);
+  }
+}
+
+async function refreshBotStatus() {
+  try {
+    const running = await invoke('bot_status');
+    botStatus.textContent = running ? 'Bot running hidden. Use Stop bot or Ctrl+L to return home.' : '';
+  } catch {
+    botStatus.textContent = '';
+  }
+}
+
+document.getElementById('startBot').addEventListener('click', async () => {
+  if (!botAck.checked) {
+    botStatus.textContent = 'Confirm the warning first.';
+    return;
+  }
+  const url = botGameUrl(urlInput.value);
+  if (!url) {
+    botStatus.textContent = 'Enter a valid game URL first.';
+    return;
+  }
+  botStatus.textContent = 'Starting hidden bot...';
+  try {
+    await invoke('start_bot', { url });
+    botStatus.textContent = 'Bot running hidden.';
+  } catch (error) {
+    botStatus.textContent = String(error);
+  }
+});
+
+document.getElementById('stopBot').addEventListener('click', async () => {
+  try {
+    await invoke('stop_bot');
+    botStatus.textContent = 'Bot stopped.';
+  } catch (error) {
+    botStatus.textContent = String(error);
+  }
+});
+
+document.getElementById('rescanMaps').addEventListener('click', async () => {
+  try {
+    await invoke('rescan_maps');
+    botStatus.textContent = 'Rescanning map data...';
+  } catch (error) {
+    botStatus.textContent = String(error);
+  }
+});
+
+mapSearch.addEventListener('input', renderMaps);
+
 autoFullscreen.addEventListener('change', () => {
   localStorage.setItem('autoFullscreen', String(autoFullscreen.checked));
 });
@@ -208,6 +304,15 @@ if (!core) {
   autoFullscreen.checked = localStorage.getItem('autoFullscreen') !== 'false';
   smallWindow.checked = localStorage.getItem('smallWindow') === 'true';
   loadPresets();
+  window.__TAURI__.event.listen('bot-maps', (event) => {
+    try {
+      botMaps = JSON.parse(event.payload);
+      renderMaps();
+    } catch {
+      botStatus.textContent = 'Map data could not be read.';
+    }
+  });
+  refreshBotStatus();
   invoke('proxy_warning')
     .then((warning) => {
       if (warning) proxyWarning.textContent = warning;

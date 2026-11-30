@@ -4,7 +4,8 @@ use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    AppHandle, LogicalSize, Manager, WebviewWindow,
+    AppHandle, Emitter, Event, Listener, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
 };
 use tauri::async_runtime::spawn_blocking;
 use tauri_plugin_global_shortcut::{Builder as ShortcutBuilder, GlobalShortcutExt, ShortcutState};
@@ -27,6 +28,37 @@ const DEFAULT_PRESETS: &str = r#"[
   { "name": "Poki", "url": "https://poki.com" },
   { "name": "CrazyGames", "url": "https://www.crazygames.com" }
 ]"#;
+
+const MAP_SCRIPT: &str = r#"(function () {
+  function send() {
+    if (!window.__TAURI__ || !window.__TAURI__.event) return false;
+    if (!window.NC || !window.NC.MAPS) return false;
+    try {
+      var maps = Object.keys(window.NC.MAPS).map(function (id) {
+        var m = window.NC.MAPS[id] || {};
+        var note = (window.NC.MAP_NOTES && window.NC.MAP_NOTES[id]) || '';
+        return {
+          id: id,
+          name: m.name || '',
+          level: m.lvText || '',
+          area: m.area || '',
+          section: m.sec || '',
+          note: String(note)
+        };
+      });
+      window.__TAURI__.event.emit('bot-map-data', JSON.stringify(maps));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  if (!send()) {
+    var timer = setInterval(function () {
+      if (send()) clearInterval(timer);
+    }, 1500);
+    setTimeout(function () { clearInterval(timer); }, 120000);
+  }
+})();"#;
 
 static HOME_URL: OnceLock<String> = OnceLock::new();
 
@@ -284,6 +316,59 @@ fn presets_location(app: AppHandle) -> Result<String, String> {
     Ok(ensure_presets_file(&app)?.to_string_lossy().into_owned())
 }
 
+#[tauri::command]
+async fn start_bot(app: AppHandle, url: String) -> Result<(), String> {
+    if app.get_webview_window("bot").is_some() {
+        return Ok(());
+    }
+
+    let parsed = Url::parse(url.trim()).map_err(|e| e.to_string())?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        _ => return Err("Only http and https URLs are allowed".to_string()),
+    }
+
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("bot-webview");
+    fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+
+    WebviewWindowBuilder::new(&app, "bot", WebviewUrl::External(parsed))
+        .title("Night Camp Bot")
+        .visible(false)
+        .focused(false)
+        .skip_taskbar(true)
+        .data_directory(data_dir)
+        .initialization_script(MAP_SCRIPT)
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_bot(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("bot") {
+        window.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn bot_status(app: AppHandle) -> bool {
+    app.get_webview_window("bot").is_some()
+}
+
+#[tauri::command]
+fn rescan_maps(app: AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window("bot")
+        .ok_or_else(|| "Bot is not running".to_string())?;
+    window.eval(MAP_SCRIPT).map_err(|e| e.to_string())
+}
+
 fn shortcuts_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     ShortcutBuilder::<tauri::Wry>::new()
         .with_handler(|app, shortcut, event| {
@@ -342,6 +427,14 @@ fn main() {
             )?;
 
             window.set_menu(menu)?;
+
+            let handle = app.handle().clone();
+            app.listen("bot-map-data", move |event: Event| {
+                if let Some(main) = handle.get_webview_window("main") {
+                    let _ = main.emit("bot-maps", event.payload());
+                }
+            });
+
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -363,7 +456,11 @@ fn main() {
             presets_location,
             ping_host,
             trace_host,
-            proxy_warning
+            proxy_warning,
+            start_bot,
+            stop_bot,
+            bot_status,
+            rescan_maps
         ])
         .run(tauri::generate_context!())
         .expect("error while running Light Box");
