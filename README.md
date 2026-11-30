@@ -1,58 +1,80 @@
 # Light Box
 
-Light Box is a lightweight Windows desktop browser for web games. It uses Tauri v2 and the system WebView2 (Chromium) runtime, so it stays small and starts fast.
+Light Box is a lightweight Windows browser for web games. It uses Tauri v2 and the system WebView2 (Chromium) runtime. It opens one window, starts fast, and uses little memory.
 
 ## Download
 
-The Windows installer is committed in `releases/`:
+Download the Windows installer from this repository:
 
 `https://github.com/pitsanubomb/Light-box/raw/main/releases/Light-Box_0.1.0_x64-setup.exe`
 
-Verify the download with `releases/Light-Box_0.1.0_x64-setup.exe.sha256`. The file contains the SHA256 hash and the installer name. Use `certutil -hashfile Light-Box_0.1.0_x64-setup.exe SHA256` in PowerShell to compare.
+The file is about 1 MB. WebView2 is already present on most Windows systems. If it is missing, the installer downloads it.
 
-## Requirements
+Verify the file with the checksum in `releases/Light-Box_0.1.0_x64-setup.exe.sha256`:
 
-- Windows with the WebView2 runtime installed
-- Rust toolchain with the MSVC target
-- Visual Studio Build Tools 2022 with the "Desktop development with C++" workload
+```powershell
+certutil -hashfile Light-Box_0.1.0_x64-setup.exe SHA256
+```
+
+Compare the output with the hash in the `.sha256` file.
+
+## How to install
+
+1. Download `Light-Box_0.1.0_x64-setup.exe`.
+2. Double-click the file.
+3. Follow the installer prompts.
+4. Open Light Box from the Start menu.
+
+## How to use
+
+1. Type a game address in the URL field, for example `poki.com`, then press Play.
+2. Or choose one of the preset buttons.
+3. The launcher closes and the game opens in the same window.
+4. Press `Ctrl+L` to return to the launcher.
+
+Keyboard shortcuts:
+
+- `Ctrl+L` — home (launcher)
+- `Alt+Left` — back
+- `Ctrl+R` — reload
+- `F11` — toggle fullscreen
+
+The menu at the top of the window also has Home, Back, Reload, Fullscreen, Edit presets file, and Clear game data.
+
+### Fullscreen on play
+
+The launcher has a "Fullscreen on play" checkbox. It is on by default. Turn it off if you want the game to open in a normal window.
+
+### Presets
+
+Presets are stored in `presets.json` in the app config directory. The app creates the file with two examples on first run. Use "Add preset" in the launcher, or click "Edit presets file" to edit it in Notepad. After editing the file outside the app, return to the launcher with `Ctrl+L` to load the changes.
+
+### Clear game data
+
+Click "Clear game data" to remove stored browsing data from the game window. This frees disk space and resets saved game progress stored by sites.
+
+## Build from source
+
+Requirements:
+
+- Windows
 - Node.js and npm
+- Rust with the `x86_64-pc-windows-msvc` target
+- Visual Studio Build Tools 2022 with the "Desktop development with C++" workload
 
-## Run
+Commands:
 
 ```powershell
 npm install
 npm run tauri dev
-```
-
-Build an installer:
-
-```powershell
 npm run tauri build
 ```
 
-The installer is written to `src-tauri/target/release/bundle/nsis/`.
-
-## Use
-
-Type a game URL, or choose a preset, then press Play. Light Box navigates the single webview directly to the game. To return to the launcher, use Home.
-
-Keyboard shortcuts:
-
-- `Ctrl+L`: home
-- `Alt+Left`: back
-- `Ctrl+R`: reload
-- `F11`: toggle fullscreen
-
-The native menu at the top of the window provides the same actions, plus "Edit presets file" and "Clear game data".
-
-## Presets
-
-Presets live in `presets.json` inside the app config directory. The app creates the file with two example entries on first run. Use "Add preset" in the launcher, or edit the file in Notepad via "Edit presets file". After editing the file externally, reopen the launcher to reload presets.
+The installer is written to `src-tauri/target/release/bundle/nsis/`. Copy it into `releases/` when making a new version.
 
 ## Performance notes
 
-- One window and one webview are used during play.
-- The frontend is plain HTML, CSS, and JavaScript with no framework.
+- One window and one webview are used while playing.
+- The frontend is plain HTML, CSS, and JavaScript in `frontend/`. No framework is used.
 - GPU acceleration stays enabled because games need WebGL.
-- "Clear game data" removes stored browsing data from the webview.
 - Release builds use size-focused Rust settings and strip debug symbols.

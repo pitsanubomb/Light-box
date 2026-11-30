@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "com.lightbox.player",
   "build": {
-    "frontendDist": "../dist"
+    "frontendDist": "../frontend"
   },
   "app": {
     "withGlobalTauri": true,

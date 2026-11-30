@@ -6,7 +6,7 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     AppHandle, Manager, WebviewWindow,
 };
-use tauri_plugin_global_shortcut::{Builder as ShortcutBuilder, ShortcutState};
+use tauri_plugin_global_shortcut::{Builder as ShortcutBuilder, GlobalShortcutExt, ShortcutState};
 use url::Url;
 
 const DEFAULT_PRESETS: &str = r#"[
@@ -159,14 +159,6 @@ fn presets_location(app: AppHandle) -> Result<String, String> {
 
 fn shortcuts_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     ShortcutBuilder::<tauri::Wry>::new()
-        .with_shortcut("Ctrl+L")
-        .expect("register Ctrl+L")
-        .with_shortcut("Alt+Left")
-        .expect("register Alt+Left")
-        .with_shortcut("Ctrl+R")
-        .expect("register Ctrl+R")
-        .with_shortcut("F11")
-        .expect("register F11")
         .with_handler(|app, shortcut, event| {
             if event.state != ShortcutState::Pressed {
                 return;
@@ -188,6 +180,10 @@ fn main() {
     tauri::Builder::default()
         .plugin(shortcuts_plugin())
         .setup(|app| {
+            for shortcut in ["Ctrl+L", "Alt+Left", "Ctrl+R", "F11"] {
+                let _ = app.global_shortcut().register(shortcut);
+            }
+
             let window = app
                 .get_webview_window("main")
                 .expect("main window is configured");
