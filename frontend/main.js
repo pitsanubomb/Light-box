@@ -112,17 +112,15 @@ async function startBot(forceVisible) {
     }
     const needSetup = forceVisible || !setupDone;
     if (!botRunning) {
-      await invoke('start_bot', { url: defaultUrl, visible: needSetup });
+      await invoke('start_bot', { url: defaultUrl });
       botRunning = true;
       botStartedAt = Date.now();
       lastTelemetryAt = null;
-    } else if (needSetup) {
-      await invoke('show_bot');
     }
     if (needSetup) {
-      setStatus('Setup: choose server, then character. Click I\'m ready when in game.');
+      setStatus('Setup: choose server, then character. Smart chain starts automatically.');
     } else {
-      setStatus('Reselecting saved server and character...');
+      setStatus('Entering game. Smart chain starts automatically.');
     }
     refreshBotStatus();
   } catch (error) {

@@ -2,5 +2,12 @@
   "identifier": "default-capability",
   "description": "Permissions for the main game window",
   "windows": ["main"],
+  "remote": {
+    "urls": [
+      "https://play.nightcamp.app/**",
+      "https://nightcamp.app/**",
+      "https://*.cloudfront.net/**"
+    ]
+  },
   "permissions": ["core:default"]
 }

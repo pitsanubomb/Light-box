@@ -1,10 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicBool, Ordering},
+    sync::OnceLock,
+};
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    AppHandle, Emitter, Event, Listener, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, Event, Listener, LogicalSize, Manager, WebviewWindow,
     WebviewWindowBuilder,
 };
 use tauri::async_runtime::spawn_blocking;
@@ -328,6 +334,7 @@ const SMART_SCRIPT: &str = r#"(function () {
 })();"#;
 
 static HOME_URL: OnceLock<String> = OnceLock::new();
+static AUTO_STARTED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Preset {
@@ -394,8 +401,8 @@ fn default_game_url() -> String {
 
 #[tauri::command]
 fn reset_bot(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("bot") {
-        let _ = window.destroy();
+    if let Some(window) = app.get_webview_window("main") {
+        navigate_home(&window);
     }
     Ok(())
 }
@@ -439,6 +446,7 @@ fn home_url() -> String {
 }
 
 fn navigate_home(window: &WebviewWindow) {
+    AUTO_STARTED.store(false, Ordering::SeqCst);
     let _ = window.set_size(LogicalSize::new(1280.0, 800.0));
     let target = home_url();
     let _ = window.eval(&format!("window.location.href = {target:?}"));
@@ -473,6 +481,9 @@ fn handle_action(app: &AppHandle, action: &str) {
         }
         "presets" => {
             let _ = open_presets_file(app.clone());
+        }
+        "smart_start" | "smart_stop" | "smart_recommend" | "smart_sell" => {
+            smart_menu_action(app, action);
         }
         _ => {}
     }
@@ -666,78 +677,60 @@ fn presets_location(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn start_bot(app: AppHandle, url: String, visible: bool) -> Result<(), String> {
-    if app.get_webview_window("bot").is_some() {
-        return Ok(());
-    }
-
+async fn start_bot(app: AppHandle, url: String) -> Result<(), String> {
     let parsed = Url::parse(url.trim()).map_err(|e| e.to_string())?;
     match parsed.scheme() {
         "http" | "https" => {}
         _ => return Err("Only http and https URLs are allowed".to_string()),
     }
-
-    let data_dir = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("bot-webview");
-    fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
-
-    let saved_setup = load_setup(app.clone()).unwrap_or(None);
-    let setup_json = serde_json::to_string(&saved_setup).unwrap_or_else(|_| "null".to_string());
-    let setup_script = format!("window.__LB_SETUP__ = {setup_json};");
-    let init_script = format!("{setup_script}\n{BOT_SCRIPT}\n{SMART_SCRIPT}");
-
-    WebviewWindowBuilder::new(&app, "bot", WebviewUrl::External(parsed))
-        .title("Night Camp Bot")
-        .visible(visible)
-        .focused(visible)
-        .skip_taskbar(true)
-        .data_directory(data_dir)
-        .initialization_script(&init_script)
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    Ok(())
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    window.navigate(parsed).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn stop_bot(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("bot") {
-        window.close().map_err(|e| e.to_string())?;
+    if let Some(window) = app.get_webview_window("main") {
+        navigate_home(&window);
     }
     Ok(())
 }
 
 #[tauri::command]
 fn bot_status(app: AppHandle) -> bool {
-    app.get_webview_window("bot").is_some()
+    if let Some(window) = app.get_webview_window("main") {
+        return window
+            .url()
+            .map(|url| url.host_str().unwrap_or("").contains("nightcamp"))
+            .unwrap_or(false);
+    }
+    false
 }
 
 #[tauri::command]
 fn rescan_maps(app: AppHandle) -> Result<(), String> {
     let window = app
-        .get_webview_window("bot")
-        .ok_or_else(|| "Bot is not running".to_string())?;
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
     window.eval(BOT_SCRIPT).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn show_bot(app: AppHandle) -> Result<(), String> {
-    let window = app
-        .get_webview_window("bot")
-        .ok_or_else(|| "Bot is not running".to_string())?;
-    window.show().map_err(|e| e.to_string())?;
-    window.set_focus().map_err(|e| e.to_string())
+    if let Some(window) = app.get_webview_window("main") {
+        window.show().map_err(|e| e.to_string())?;
+        window.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
 fn hide_bot(app: AppHandle) -> Result<(), String> {
-    let window = app
-        .get_webview_window("bot")
-        .ok_or_else(|| "Bot is not running".to_string())?;
-    window.hide().map_err(|e| e.to_string())
+    if let Some(window) = app.get_webview_window("main") {
+        navigate_home(&window);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -757,11 +750,24 @@ fn smart_call(app: AppHandle, action: String, arg: String) -> Result<(), String>
         return Err("Unknown smart action".to_string());
     }
     let window = app
-        .get_webview_window("bot")
-        .ok_or_else(|| "Bot is not running".to_string())?;
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
     window
         .eval(&format!("window.NCSmart.{action}({arg:?})"))
         .map_err(|e| e.to_string())
+}
+
+fn smart_menu_action(app: &AppHandle, action: &str) {
+    let script = match action {
+        "smart_start" => "window.NCSmart.startQuest()",
+        "smart_stop" => "window.NCSmart.stopQuest()",
+        "smart_recommend" => "window.NCSmart.recommend()",
+        "smart_sell" => "window.NCSmart.sell()",
+        _ => return,
+    };
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval(script);
+    }
 }
 
 fn shortcuts_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -796,9 +802,14 @@ fn main() {
                 let _ = app.global_shortcut().register(shortcut);
             }
 
-            let window = app
-                .get_webview_window("main")
-                .expect("main window is configured");
+            let config = app.config().app.windows[0].clone();
+            let saved_setup = load_setup(app.handle().clone()).unwrap_or(None);
+            let setup_json = serde_json::to_string(&saved_setup).unwrap_or_else(|_| "null".to_string());
+            let init_script = format!("window.__LB_SETUP__ = {setup_json};\n{BOT_SCRIPT}\n{SMART_SCRIPT}");
+
+            let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
+                .initialization_script(&init_script)
+                .build()?;
 
             if let Ok(url) = window.url() {
                 let _ = HOME_URL.set(url.to_string());
@@ -808,6 +819,10 @@ fn main() {
             let back = MenuItem::with_id(app, "back", "Back (Alt+Left)", true, None::<&str>)?;
             let reload = MenuItem::with_id(app, "reload", "Reload (Ctrl+R)", true, None::<&str>)?;
             let fullscreen = MenuItem::with_id(app, "fullscreen", "Fullscreen (F11)", true, None::<&str>)?;
+            let smart_start = MenuItem::with_id(app, "smart_start", "Smart: Start chain", true, None::<&str>)?;
+            let smart_stop = MenuItem::with_id(app, "smart_stop", "Smart: Stop chain", true, None::<&str>)?;
+            let smart_recommend = MenuItem::with_id(app, "smart_recommend", "Smart: Recommend map", true, None::<&str>)?;
+            let smart_sell = MenuItem::with_id(app, "smart_sell", "Smart: Sell & restock", true, None::<&str>)?;
             let presets = MenuItem::with_id(app, "presets", "Edit presets file", true, None::<&str>)?;
             let clear = MenuItem::with_id(app, "clear", "Clear game data", true, None::<&str>)?;
 
@@ -818,6 +833,11 @@ fn main() {
                     &back,
                     &reload,
                     &fullscreen,
+                    &PredefinedMenuItem::separator(app)?,
+                    &smart_start,
+                    &smart_stop,
+                    &smart_recommend,
+                    &smart_sell,
                     &PredefinedMenuItem::separator(app)?,
                     &presets,
                     &clear,
@@ -847,6 +867,25 @@ fn main() {
                     }
                 });
             }
+
+            let setup_handle = handle.clone();
+            app.listen("setup-state", move |event: Event| {
+                let payload = event.payload();
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(payload) {
+                    if value["step"].as_str() == Some("playing") {
+                        let server = value["server"].as_str().unwrap_or("").to_string();
+                        let character = value["character"].as_str().unwrap_or("").to_string();
+                        if !server.is_empty() && !character.is_empty() {
+                            let _ = save_setup(setup_handle.clone(), server, character);
+                        }
+                        if !AUTO_STARTED.swap(true, Ordering::SeqCst) {
+                            if let Some(main) = setup_handle.get_webview_window("main") {
+                                let _ = main.eval("window.NCSmart.startQuest()");
+                            }
+                        }
+                    }
+                }
+            });
 
             Ok(())
         })
