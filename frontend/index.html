@@ -8,85 +8,12 @@
   </head>
   <body>
     <main>
-      <header>
-        <h1>Light Box</h1>
-        <p>Dedicated Night Camp client. Max performance, one window.</p>
-      </header>
-
-      <div id="status" class="status-big" role="status">Loading...</div>
-
-      <section class="card">
-        <div class="section-head">
-          <h2>Play</h2>
-          <span id="setupBadge" class="badge">Setup needed</span>
-        </div>
-        <div class="row wrap">
-          <button id="startSetup" type="button" class="primary big">Start / Play</button>
-          <button id="setupAgain" type="button">Setup again</button>
-          <button id="readySetup" type="button">I'm ready</button>
-        </div>
-        <div class="row wrap">
-          <button id="showBot" type="button">Show game window</button>
-          <button id="hideBot" type="button">Hide game window</button>
-          <button id="refreshInfo" type="button">Refresh info</button>
-          <button id="resetBot" type="button">Reset bot</button>
-        </div>
-      </section>
-
-      <section class="card" id="botDetails" hidden>
-        <div class="section-head"><h2>Live details</h2></div>
-        <div class="detail-grid">
-          <div><span>Character</span><b id="detailName">-</b></div>
-          <div><span>Level</span><b id="detailLevel">-</b></div>
-          <div><span>HP</span><b id="detailHp">-</b></div>
-          <div><span>SP</span><b id="detailSp">-</b></div>
-          <div><span>Zone</span><b id="detailZone">-</b></div>
-          <div><span>Game clock</span><b id="detailClock">-</b></div>
-          <div><span>Running</span><b id="detailElapsed">0s</b></div>
-          <div><span>Last update</span><b id="detailUpdate">-</b></div>
-        </div>
-        <p id="detailError" class="warning"></p>
-      </section>
-
-      <section class="card">
-        <div class="section-head"><h2>Smart bot</h2><span class="muted">Game AUTO APIs</span></div>
-        <div class="row wrap">
-          <button id="smartStart" type="button" class="primary">Start smart chain</button>
-          <button id="smartStop" type="button">Stop chain</button>
-          <button id="smartRecommend" type="button">Recommend map</button>
-          <button id="smartLevel" type="button">Level up</button>
-          <button id="smartSell" type="button">Sell &amp; restock</button>
-          <button id="apiProbe" type="button">API probe</button>
-        </div>
-        <div class="row">
-          <input id="smartItem" type="text" placeholder="Item name or id" />
-          <button id="smartFind" type="button">Find item</button>
-        </div>
-        <pre id="smartOutput">Smart bot results appear here.</pre>
-        <div id="smartTargets" class="presets"></div>
-      </section>
-
-      <section class="card">
-        <div class="section-head"><h2>Map finder</h2></div>
-        <input id="mapSearch" type="text" placeholder="Search map name, area, or monster" />
-        <p id="mapCount" class="muted"></p>
-        <div id="mapList" class="map-list"></div>
-      </section>
-
-      <details class="card">
-        <summary>Advanced</summary>
-        <div class="row wrap">
-          <button id="pingServer" type="button">Ping server</button>
-          <button id="traceServer" type="button">Trace route</button>
-          <button id="graphicsCheck" type="button">Graphics check</button>
-          <button id="clearData" type="button">Clear game data</button>
-        </div>
-        <pre id="diagOutput">Results appear here.</pre>
-        <p id="proxyWarning" class="warning"></p>
-      </details>
-
+      <h1>Light Box</h1>
+      <p>Dedicated Night Camp client. Maximum performance. No bot.</p>
+      <button id="play" type="button" class="primary big">Play Night Camp</button>
+      <p id="status" class="status">Ready.</p>
       <footer>
-        <span>Ctrl+L launcher</span>
+        <span>Ctrl+L home</span>
         <span>Alt+Left back</span>
         <span>Ctrl+R reload</span>
         <span>F11 fullscreen</span>
