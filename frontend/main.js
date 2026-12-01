@@ -110,15 +110,16 @@ async function startBot(forceVisible) {
       setupDone = false;
       setBadge('Setup needed', false);
     }
+    const needSetup = forceVisible || !setupDone;
     if (!botRunning) {
-      await invoke('start_bot', { url: defaultUrl });
-      await invoke('boost_bot');
+      await invoke('start_bot', { url: defaultUrl, visible: needSetup });
       botRunning = true;
       botStartedAt = Date.now();
       lastTelemetryAt = null;
-    }
-    if (forceVisible || !setupDone) {
+    } else if (needSetup) {
       await invoke('show_bot');
+    }
+    if (needSetup) {
       setStatus('Setup: choose server, then character. Click I\'m ready when in game.');
     } else {
       setStatus('Reselecting saved server and character...');

@@ -397,38 +397,28 @@ fn reset_bot(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("bot") {
         let _ = window.destroy();
     }
-    let script = r#"Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*bot-webview*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"#;
-    Command::new("powershell")
-        .args(["-NoProfile", "-Command", script])
-        .output()
-        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 #[tauri::command]
 fn boost_bot() -> Result<(), String> {
-    let script = r#"Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*bot-webview*' } | ForEach-Object { try { (Get-Process -Id $_.ProcessId).PriorityClass = 'AboveNormal' } catch {} }"#;
-    Command::new("powershell")
-        .args(["-NoProfile", "-Command", script])
-        .output()
-        .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+fn log_line(line: &str) {
+    use std::io::Write;
+    let path = std::env::var("APPDATA")
+        .map(|p| PathBuf::from(p).join("com.lightbox.player").join("lightbox.log"))
+        .unwrap_or_else(|_| PathBuf::from("lightbox.log"));
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{} {}", chrono_stamp(), line);
+    }
 }
 
 #[tauri::command]
 fn write_log(app: AppHandle, line: String) -> Result<(), String> {
-    let path = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| e.to_string())?
-        .join("lightbox.log");
-    use std::io::Write;
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    let _ = writeln!(file, "{} {}", chrono_stamp(), line);
+    let _ = app;
+    log_line(&line);
     Ok(())
 }
 
@@ -676,7 +666,7 @@ fn presets_location(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn start_bot(app: AppHandle, url: String) -> Result<(), String> {
+async fn start_bot(app: AppHandle, url: String, visible: bool) -> Result<(), String> {
     if app.get_webview_window("bot").is_some() {
         return Ok(());
     }
@@ -701,8 +691,8 @@ async fn start_bot(app: AppHandle, url: String) -> Result<(), String> {
 
     WebviewWindowBuilder::new(&app, "bot", WebviewUrl::External(parsed))
         .title("Night Camp Bot")
-        .visible(false)
-        .focused(false)
+        .visible(visible)
+        .focused(visible)
         .skip_taskbar(true)
         .data_directory(data_dir)
         .initialization_script(&init_script)
@@ -794,6 +784,11 @@ fn shortcuts_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        log_line(&format!("PANIC: {info}"));
+    }));
+    log_line("app start");
+
     tauri::Builder::default()
         .plugin(shortcuts_plugin())
         .setup(|app| {
